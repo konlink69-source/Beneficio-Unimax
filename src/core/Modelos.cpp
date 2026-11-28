@@ -84,6 +84,7 @@ void recalcularFactura(Factura& f) {
     for (auto& l : f.lineas) {
         l.libras = redondear(l.libras, 2);
         l.galones = redondear(l.galones, 2);
+        l.tara = redondear(l.tara, 2);
         l.precioLibra = redondear(l.precioLibra, 4);
         l.subtotal = calcularSubtotal(l.libras, l.precioLibra);
         f.total += l.subtotal;
@@ -102,6 +103,7 @@ std::string validarFactura(const Factura& f) {
         if (l.tipoCafe < 1 || l.tipoCafe > NUM_TIPOS_CAFE) return "Hay una línea con tipo de café inválido.";
         if (l.libras <= 0) return "Hay una línea sin peso (las libras deben ser mayores que cero).";
         if (l.galones < 0) return "Los galones no pueden ser negativos.";
+        if (l.sacos < 0 || l.tara < 0) return "Los sacos y la tara no pueden ser negativos.";
         if (l.precioLibra <= 0) return "Hay una línea sin precio por libra.";
         if (categoriaDe(l.tipoCafe) != categoriaDe(f.lineas.front().tipoCafe))
             return "Las facturas de uva y de pergamino van aparte. Guarde una factura solo con uva y otra solo con "
@@ -192,4 +194,10 @@ std::string Empresa::lineaDatos() const {
     return r;
 }
 
+}  // namespace bu
+
+namespace bu {
+const char* nombreCuenta(int categoria) {
+    return categoria == CATEGORIA_UVA ? "Uva" : (categoria == CATEGORIA_PERGAMINO ? "Pergamino" : "General");
+}
 }  // namespace bu

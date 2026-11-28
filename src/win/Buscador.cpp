@@ -330,22 +330,22 @@ void BuscadorCliente::mostrarDatos() {
     const Cliente& c = *cliente_;
     ponerTexto(dlg_, idNombre_, c.nombre);
     ponerTexto(dlg_, idDatos_, detalleCliente(c));
-    std::string deuda = "Sin deudas";
+    // Deudas de cada cuenta (uva y pergamino van aparte).
+    std::string deuda;
     COLORREF color = tema::TEXTO_SUAVE;
     try {
-        const ResumenDeudas d = repo().resumenDeudas(c.id);
-        if (d.porPagar > 0 && d.porCobrar > 0) {
-            deuda = "Le debemos " + formatoLempiras(d.porPagar) + " · Nos debe " + formatoLempiras(d.porCobrar);
-            color = tema::AMBAR;
-        } else if (d.porPagar > 0) {
-            deuda = "Le debemos " + formatoLempiras(d.porPagar);
-            color = tema::ROJO;
-        } else if (d.porCobrar > 0) {
-            deuda = "Nos debe " + formatoLempiras(d.porCobrar);
-            color = tema::VERDE;
+        for (const int cat : {CATEGORIA_UVA, CATEGORIA_PERGAMINO}) {
+            const ResumenDeudas d = repo().resumenDeudas(c.id, cat);
+            std::string t;
+            if (d.porPagar > 0) t += "le debemos " + formatoLempiras(d.porPagar);
+            if (d.porCobrar > 0) t += std::string(t.empty() ? "" : ", ") + "nos debe " + formatoLempiras(d.porCobrar);
+            if (t.empty()) continue;
+            deuda += std::string(deuda.empty() ? "" : "  ·  ") + (cat == CATEGORIA_UVA ? "Uva: " : "Pergamino: ") + t;
+            color = d.porPagar > 0 ? tema::ROJO : tema::VERDE;
         }
     } catch (...) {
     }
+    if (deuda.empty()) deuda = "Sin deudas";
     ponerTexto(dlg_, idDeuda_, deuda);
     if (colorear_) {
         colorear_(idNombre_, tema::CAFE);

@@ -51,12 +51,17 @@ struct PreciosDia {
 // ---------------------------------------------------------------- Compras
 struct LineaFactura {
     int tipoCafe = CAFE_SECO;
-    double libras = 0;       // peso en libras (base del pago)
+    double libras = 0;       // peso NETO en libras (bruto - tara): base del pago
     double galones = 0;      // dato informativo
     double precioLibra = 0;  // Lempiras por libra
     Centavos subtotal = 0;
+    int sacos = 0;           // sacos entregados
+    double tara = 0;         // libras que se restan por los sacos (sacos x peso del saco, o a mano)
     double quintales() const { return aQuintales(libras); }
+    double bruto() const { return libras + tara; }
 };
+// Peso de un saco vacío (tara) por defecto, en libras. Se cambia en Configuración.
+constexpr double PESO_SACO_PREDETERMINADO = 1.0;
 
 struct Factura {  // Comprobante de compra de café
     long id = 0;
@@ -152,6 +157,7 @@ struct Deuda {
     std::string concepto;
     bool afectoCaja = false;
     bool anulada = false;
+    int categoria = CATEGORIA_PERGAMINO;  // cuenta: uva o pergamino
 
     bool pendiente() const { return !anulada && saldo > 0; }
 };
@@ -191,7 +197,10 @@ struct MovimientoCaja {
     std::string referencia;
     Centavos monto = 0;
     std::string usuario;  // quién lo registró
+    int categoria = 0;    // 0 = general, 1 = uva, 2 = pergamino
 };
+// "Uva", "Pergamino" o "General" (movimientos de caja sin cuenta).
+const char* nombreCuenta(int categoria);
 std::string nombreOrigenMovimiento(const std::string& origen);
 
 struct CierreCaja {
@@ -208,6 +217,12 @@ struct CierreCaja {
 
 struct ResumenCaja {
     Fecha fecha;
+    // Apertura escrita por la cajera (si la registró) y lo que quedó del día anterior, para compararlos.
+    std::optional<Centavos> apertura;
+    Centavos saldoAnterior = 0;
+    // Entradas y salidas por cuenta: 0 = general, 1 = uva, 2 = pergamino.
+    Centavos ingresosCuenta[3] = {0, 0, 0};
+    Centavos egresosCuenta[3] = {0, 0, 0};
     Centavos saldoInicial = 0;  // restante del día anterior
     Centavos ingresos = 0;
     Centavos egresos = 0;

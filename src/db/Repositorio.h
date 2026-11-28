@@ -26,6 +26,7 @@ struct FiltroDeudas {
     int tipo = 0;  // 0 = todas, 1 = por pagar, 2 = por cobrar
     bool soloPendientes = true;
     long clienteId = 0;
+    int categoria = 0;  // 0 = las dos cuentas, 1 = uva, 2 = pergamino
 };
 
 enum class ResultadoEliminar { Eliminado, Desactivado };
@@ -101,7 +102,7 @@ public:
     std::vector<Abono> abonos(long deudaId);
     void anularAbono(long abonoId, const Fecha& hoy);
     void anularDeuda(long deudaId, const Fecha& hoy);
-    ResumenDeudas resumenDeudas(long clienteId = 0);
+    ResumenDeudas resumenDeudas(long clienteId = 0, int categoria = 0);
     std::map<long, ResumenDeudas> resumenDeudasPorCliente();
 
     // ------------------------------------------------ Caja
@@ -109,6 +110,9 @@ public:
     Centavos saldoInicial(const Fecha& f);
     std::vector<MovimientoCaja> movimientos(const Fecha& f);
     ResumenCaja resumenCaja(const Fecha& f);
+    // Dinero con que abre la caja ese día (lo escribe la cajera; se compara con lo que quedó ayer).
+    void registrarApertura(const Fecha& f, Centavos monto);
+    std::optional<Centavos> apertura(const Fecha& f);
     std::optional<CierreCaja> cierre(const Fecha& f);
     std::vector<CierreCaja> cierres(const Fecha& desde, const Fecha& hasta);
     void cerrarCaja(const Fecha& f, Centavos efectivoContado, const std::string& notas);
@@ -125,7 +129,7 @@ private:
     long ultimoId();
     std::optional<Fecha> ultimoCierre(const std::optional<Fecha>& antesDe);
     void exigirCajaAbierta(const Fecha& f, const std::string& accion);
-    long insertarMovimiento(const Fecha& f, TipoMovimiento t, const std::string& origen, const std::string& concepto,
+    long insertarMovimiento(int categoria, const Fecha& f, TipoMovimiento t, const std::string& origen, const std::string& concepto,
                             const std::string& referencia, Centavos monto);
     long insertarDeuda(const Deuda& d);
     int abonosActivos(long deudaId);

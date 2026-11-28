@@ -1,6 +1,7 @@
 #include "win/Sesion.h"
 
 #include <algorithm>
+#include <cctype>
 
 #include "core/Seguridad.h"
 #include "core/Texto.h"
@@ -111,10 +112,176 @@ private:
     bool pedirActual_, obligatorio_, pedirCambio_;
 };
 
+// ================================================================ Tarjetas de usuarios (ingreso)
+// Control que muestra los usuarios registrados como tarjetas: se hace clic en una y se escribe la contraseña.
+struct DatosTarjetas {
+    std::vector<Usuario> usuarios;
+    int elegido = -1;
+    int encima = -1;
+};
+
+int pxT(int v) {
+    static const int ppp = [] {
+        HDC dc = GetDC(nullptr);
+        const int d = GetDeviceCaps(dc, LOGPIXELSY);
+        ReleaseDC(nullptr, dc);
+        return d;
+    }();
+    return MulDiv(v, ppp, 96);
+}
+
+std::string inicialesDe(const std::string& nombre) {
+    std::string r;
+    bool inicio = true;
+    for (const char ch : nombre) {
+        const auto c = static_cast<unsigned char>(ch);
+        if (c == ' ') inicio = true;
+        else if (inicio && c < 0x80 && r.size() < 2) {
+            r += static_cast<char>(std::toupper(c));
+            inicio = false;
+        } else inicio = false;
+    }
+    return r.empty() ? "U" : r;
+}
+
+// Rectángulo de cada tarjeta (hasta 3 por fila).
+RECT rectTarjeta(const RECT& area, int n, int i) {
+    const int columnas = std::min(n, 3), filas = (n + 2) / 3;
+    const int sep = pxT(8);
+    const int w = static_cast<int>(area.right - (columnas - 1) * sep) / std::max(1, columnas);
+    const int h = std::min(pxT(56), static_cast<int>(area.bottom - (filas - 1) * sep) / std::max(1, filas));
+    const int fila = i / 3, col = i % 3;
+    // La última fila incompleta queda centrada.
+    const int enFila = std::min(3, n - fila * 3);
+    const int x0 = (area.right - (enFila * w + (enFila - 1) * sep)) / 2;
+    const int alto = filas * h + (filas - 1) * sep;
+    const int y0 = (area.bottom - alto) / 2;
+    return {x0 + col * (w + sep), y0 + fila * (h + sep), x0 + col * (w + sep) + w, y0 + fila * (h + sep) + h};
+}
+
+LRESULT CALLBACK procTarjetas(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* d = reinterpret_cast<DatosTarjetas*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+    auto indiceEn = [&](int x, int y) {
+        if (!d) return -1;
+        RECT r;
+        GetClientRect(h, &r);
+        const POINT p{x, y};
+        for (int i = 0; i < static_cast<int>(d->usuarios.size()); ++i) {
+            const RECT t = rectTarjeta(r, static_cast<int>(d->usuarios.size()), i);
+            if (PtInRect(&t, p)) return i;
+        }
+        return -1;
+    };
+    auto elegir = [&](int i) {
+        if (!d || i < 0 || i >= static_cast<int>(d->usuarios.size())) return;
+        d->elegido = i;
+        InvalidateRect(h, nullptr, FALSE);
+        SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(h), 1), reinterpret_cast<LPARAM>(h));
+    };
+    switch (msg) {
+        case WM_GETDLGCODE:
+            return DLGC_WANTARROWS;
+        case WM_SETFOCUS:
+        case WM_KILLFOCUS:
+            InvalidateRect(h, nullptr, FALSE);
+            return 0;
+        case WM_KEYDOWN:
+            if (d && !d->usuarios.empty()) {
+                const int n = static_cast<int>(d->usuarios.size());
+                if (wp == VK_RIGHT || wp == VK_DOWN) elegir((std::max(d->elegido, -1) + 1) % n);
+                if (wp == VK_LEFT || wp == VK_UP) elegir((d->elegido <= 0 ? n : d->elegido) - 1);
+            }
+            return 0;
+        case WM_MOUSEMOVE: {
+            const int i = indiceEn(static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp)));
+            if (d && i != d->encima) {
+                d->encima = i;
+                InvalidateRect(h, nullptr, FALSE);
+                TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
+                TrackMouseEvent(&t);
+            }
+            return 0;
+        }
+        case WM_MOUSELEAVE:
+            if (d) d->encima = -1;
+            InvalidateRect(h, nullptr, FALSE);
+            return 0;
+        case WM_SETCURSOR:
+            SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32649)));
+            return TRUE;
+        case WM_LBUTTONDOWN:
+            SetFocus(h);
+            elegir(indiceEn(static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))));
+            return 0;
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(h, &ps);
+            RECT r;
+            GetClientRect(h, &r);
+            HDC mem = CreateCompatibleDC(dc);
+            HBITMAP bmp = CreateCompatibleBitmap(dc, std::max(1L, r.right), std::max(1L, r.bottom));
+            HGDIOBJ a = SelectObject(mem, bmp);
+            FillRect(mem, &r, tema::pincel(CREMA));
+            if (d) {
+                const int n = static_cast<int>(d->usuarios.size());
+                for (int i = 0; i < n; ++i) {
+                    const Usuario& u = d->usuarios[static_cast<size_t>(i)];
+                    const RECT t = rectTarjeta(r, n, i);
+                    const bool sel = i == d->elegido, sobre = i == d->encima;
+                    tema::rectRedondeado(mem, t, pxT(10), sel ? tema::SELECCION : tema::TARJETA,
+                                         sel ? tema::CAFE : (sobre ? tema::CAFE_CLARO : tema::BORDE), sel ? 2 : 1);
+                    const int alto = t.bottom - t.top;
+                    const int radio = std::min(pxT(17), alto / 2 - pxT(6));
+                    const int cx = t.left + pxT(10) + radio, cy = (t.top + t.bottom) / 2;
+                    const std::string nombre = u.nombre.empty() ? u.usuario : u.nombre;
+                    tema::circulo(mem, cx, cy, radio, sel ? tema::CAFE : tema::CAFE_CLARO);
+                    RECT ri{cx - radio, cy - radio, cx + radio, cy + radio};
+                    tema::texto(mem, inicialesDe(nombre), ri, fuente(tamanoLetra() + 1, true), RGB(255, 250, 242),
+                                DT_CENTER | DT_VCENTER);
+                    RECT rn{cx + radio + pxT(8), t.top + pxT(4), t.right - pxT(6), cy + pxT(1)};
+                    tema::texto(mem, nombre, rn, fuente(tamanoLetra() + 0.5, true), tema::TEXTO, DT_LEFT | DT_BOTTOM);
+                    RECT rr{rn.left, cy + pxT(2), rn.right, t.bottom - pxT(4)};
+                    tema::texto(mem, nombreRol(u.rol), rr, fuente(std::max(7, tamanoLetra() - 1), false), tema::TEXTO_SUAVE,
+                                DT_LEFT | DT_TOP);
+                }
+                if (GetFocus() == h && d->elegido >= 0) {
+                    RECT f = rectTarjeta(r, n, d->elegido);
+                    InflateRect(&f, -pxT(3), -pxT(3));
+                    DrawFocusRect(mem, &f);
+                }
+            }
+            BitBlt(dc, 0, 0, r.right, r.bottom, mem, 0, 0, SRCCOPY);
+            SelectObject(mem, a);
+            DeleteObject(bmp);
+            DeleteDC(mem);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        default:
+            return DefWindowProcW(h, msg, wp, lp);
+    }
+}
+
+void registrarTarjetas() {
+    static bool hecho = false;
+    if (hecho) return;
+    hecho = true;
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof wc;
+    wc.lpfnWndProc = procTarjetas;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32649));
+    wc.lpszClassName = L"BeneficioUnimaxUsuarios";
+    RegisterClassExW(&wc);
+}
+
 // ================================================================ Ingreso
 class DlgIngreso : public DialogoModal {
 public:
     Usuario usuario;
+    DlgIngreso() { registrarTarjetas(); }
 
 protected:
     void alIniciar() override {
@@ -134,9 +301,30 @@ protected:
             ponerTexto(h_, IDC_L_AYUDA, std::string("Primer ingreso: usuario \"") + USUARIO_MAESTRO + "\", contraseña \"" +
                                             CONTRASENA_INICIAL + "\". Después se le pedirá una contraseña nueva.");
             ponerTexto(h_, IDC_L_USUARIO, USUARIO_MAESTRO);
-            enfocar(h_, IDC_L_CLAVE);
+        }
+        // Usuarios registrados como tarjetas (hasta 6); con más, se escribe el usuario.
+        try {
+            for (const auto& u : repo().usuarios())
+                if (u.activo) tarjetas_.usuarios.push_back(u);
+        } catch (...) {
+        }
+        HWND control = GetDlgItem(h_, IDC_L_TARJETAS);
+        const bool conTarjetas = !tarjetas_.usuarios.empty() && tarjetas_.usuarios.size() <= 6 && control;
+        if (conTarjetas) {
+            SetWindowLongPtrW(control, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&tarjetas_));
+            // Queda elegido el último que entró en esta computadora (o el único).
+            const std::string ultimo = primerIngreso ? std::string(USUARIO_MAESTRO) : App::instancia().configEquipo("UltimoUsuario");
+            for (size_t i = 0; i < tarjetas_.usuarios.size(); ++i)
+                if (tarjetas_.usuarios[i].usuario == ultimo || tarjetas_.usuarios.size() == 1) tarjetas_.elegido = static_cast<int>(i);
+            if (tarjetas_.elegido >= 0)
+                ponerTexto(h_, IDC_L_USUARIO, tarjetas_.usuarios[static_cast<size_t>(tarjetas_.elegido)].usuario);
+            ShowWindow(GetDlgItem(h_, IDC_L_USUARIO), SW_HIDE);
+            ShowWindow(GetDlgItem(h_, IDC_L_USUARIO_LBL), SW_HIDE);
+            enfocar(h_, tarjetas_.elegido >= 0 ? IDC_L_CLAVE : IDC_L_TARJETAS);
         } else {
-            enfocar(h_, IDC_L_USUARIO);
+            if (control) ShowWindow(control, SW_HIDE);
+            ponerTexto(h_, IDC_L_TITULO, "Ingrese con su usuario y contraseña");
+            enfocar(h_, primerIngreso ? IDC_L_CLAVE : IDC_L_USUARIO);
         }
     }
     INT_PTR alColor(UINT msg, HDC dc, HWND control) override {
@@ -149,9 +337,17 @@ protected:
         }
         return 0;
     }
-    bool alComando(int id, int) override {
+    bool alComando(int id, int codigo) override {
         if (id == IDC_L_OLVIDO) {
             recuperar();
+            return true;
+        }
+        if (id == IDC_L_TARJETAS && codigo == 1 && tarjetas_.elegido >= 0) {
+            // Usuario elegido: se escribe su contraseña.
+            ponerTexto(h_, IDC_L_USUARIO, tarjetas_.usuarios[static_cast<size_t>(tarjetas_.elegido)].usuario);
+            ponerTexto(h_, IDC_L_CLAVE, "");
+            ponerTexto(h_, IDC_L_INFO, "");
+            enfocar(h_, IDC_L_CLAVE);
             return true;
         }
         return false;
@@ -160,7 +356,7 @@ protected:
         const std::string u = recortar(texto(h_, IDC_L_USUARIO));
         const std::string clave = texto(h_, IDC_L_CLAVE);
         if (u.empty() || clave.empty()) {
-            ponerTexto(h_, IDC_L_INFO, "Escriba su usuario y su contraseña.");
+            ponerTexto(h_, IDC_L_INFO, u.empty() ? "Elija su usuario." : "Escriba su contraseña.");
             return false;
         }
         std::optional<Usuario> r;
@@ -177,6 +373,7 @@ protected:
             return false;
         }
         usuario = *r;
+        App::instancia().setConfigEquipo("UltimoUsuario", r->usuario);
         return true;
     }
 
@@ -219,6 +416,7 @@ private:
         enfocar(h_, IDC_L_CLAVE);
     }
     int intentos_ = 0;
+    DatosTarjetas tarjetas_;
 };
 
 // ================================================================ Autorización

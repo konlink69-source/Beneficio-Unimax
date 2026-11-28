@@ -221,7 +221,7 @@ Lienzo lienzoDeFactura(long facturaId, Factura* factura, Cliente* cliente) {
     if (cliente) *cliente = *c;
     // Las facturas llevan siempre el sello (opción 2) como marca de agua.
     return lienzoComprobante(repo().empresa(), *f, *c, MARCA_SELLO,
-                             static_cast<int>(repo().configEntero("DisenoComprobante", DISENO_COMPROBANTE_ACTUAL)));
+                             static_cast<int>(repo().configEntero("DisenoFactura", DISENO_COMPROBANTE_ACTUAL)));
 }
 
 std::wstring imprimirComprobante(long facturaId) {

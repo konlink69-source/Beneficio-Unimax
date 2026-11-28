@@ -40,9 +40,11 @@ Documento docComprobanteCompra(const Empresa& e, const Factura& f, const Cliente
 Documento docCierreCaja(const Empresa& e, const ResumenCaja& r, const std::vector<MovimientoCaja>& movimientos);
 Documento docEstadoCuenta(const Empresa& e, const Cliente& c, const std::vector<Deuda>& deudas,
                           const std::vector<std::vector<Abono>>& abonosPorDeuda, const Fecha& hoy);
-Documento docDeudasPendientes(const Empresa& e, const std::vector<Deuda>& deudas, const Fecha& hoy);
+// "categoria": 0 = las dos cuentas, 1 = solo uva, 2 = solo pergamino (las deudas ya vienen filtradas).
+Documento docDeudasPendientes(const Empresa& e, const std::vector<Deuda>& deudas, const Fecha& hoy, int categoria = 0);
+// Con "categoria" (1 = uva, 2 = pergamino) solo cuenta las facturas de esa cuenta.
 Documento docReporteCompras(const Empresa& e, const Fecha& desde, const Fecha& hasta,
-                            const std::vector<Factura>& facturas, const std::vector<FilaCompra>& filas);
+                            const std::vector<Factura>& facturas, const std::vector<FilaCompra>& filas, int categoria = 0);
 Documento docReporteVentas(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::vector<Venta>& ventas);
 Documento docReporteCaja(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::vector<CierreCaja>& cierres);
 

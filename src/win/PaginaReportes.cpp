@@ -18,6 +18,10 @@ public:
 
     void alIniciar() override {
         periodo_.configurar(h_, IDC_R_PERIODO, IDC_R_DESDE, IDC_R_LBL_A, IDC_R_HASTA, PERIODO_MES);
+        comboAgregar(h_, IDC_R_CUENTA, "Uva y pergamino", 0);
+        comboAgregar(h_, IDC_R_CUENTA, "Solo uva", CATEGORIA_UVA);
+        comboAgregar(h_, IDC_R_CUENTA, "Solo pergamino", CATEGORIA_PERGAMINO);
+        comboSeleccionar(h_, IDC_R_CUENTA, 0);
         ponerTexto(h_, IDC_R_INFO, "Los documentos se guardan en:\n" + U(App::instancia().rutas().documentos));
         colorTexto(IDC_R_INFO, COLOR_GRIS);
     }
@@ -28,6 +32,7 @@ public:
         if (periodo_.comando(id, codigo)) return true;
         const Fecha desde = periodo_.desde();
         const Fecha hasta = periodo_.hasta();
+        const int cuenta = static_cast<int>(comboDato(h_, IDC_R_CUENTA, 0));
         const bool necesitaPeriodo = id == IDC_R_COMPRAS || id == IDC_R_VENTAS || id == IDC_R_CAJA;
         if (necesitaPeriodo && hasta < desde) {
             mostrarAviso(h_, "La fecha \"Hasta\" no puede ser anterior a \"Desde\".");
@@ -39,7 +44,7 @@ public:
             case IDC_R_COMPRAS:
                 generar = intentar(h_, [&] {
                     doc = docReporteCompras(repo().empresa(), desde, hasta, repo().facturas(desde, hasta),
-                                            repo().detalleCompras(desde, hasta));
+                                            repo().detalleCompras(desde, hasta), cuenta);
                 });
                 break;
             case IDC_R_VENTAS:
@@ -52,7 +57,11 @@ public:
                 generar = intentar(h_, [&] { doc = docCierreCaja(repo().empresa(), repo().resumenCaja(hasta), repo().movimientos(hasta)); });
                 break;
             case IDC_R_DEUDAS:
-                generar = intentar(h_, [&] { doc = docDeudasPendientes(repo().empresa(), repo().deudas(FiltroDeudas{}), Fecha::hoy()); });
+                generar = intentar(h_, [&] {
+                    FiltroDeudas fd;
+                    fd.categoria = cuenta;
+                    doc = docDeudasPendientes(repo().empresa(), repo().deudas(fd), Fecha::hoy(), cuenta);
+                });
                 break;
             case IDC_R_ESTADO:
                 if (const auto c = seleccionarCliente(h_)) generarEstadoCuenta(h_, c->id);

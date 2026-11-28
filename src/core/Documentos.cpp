@@ -47,6 +47,8 @@ Documento docComprobanteCompra(const Empresa& e, const Factura& f, const Cliente
     d.celdas.push_back({"TELEFONO", T(c.telefono)});
     double libras = 0;
     double galones = 0;
+    double tara = 0;
+    int sacos = 0;
     TablaDocumento t;
     t.nombre = "DETALLE";
     t.formatos = {FMT_TEXTO, FMT_PESO, FMT_PESO, FMT_PESO, FMT_PRECIO, FMT_LEMPIRAS};
@@ -55,8 +57,13 @@ Documento docComprobanteCompra(const Empresa& e, const Factura& f, const Cliente
                            l.galones > 0 ? N(l.galones) : Valor(), N(l.precioLibra), L(l.subtotal)});
         libras += l.libras;
         galones += l.galones;
+        tara += l.tara;
+        sacos += l.sacos;
     }
     d.tablas.push_back(t);
+    d.celdas.push_back({"TOTAL_BRUTO", N(libras + tara)});
+    d.celdas.push_back({"TOTAL_TARA", N(tara)});
+    d.celdas.push_back({"TOTAL_SACOS", N(sacos)});
     d.celdas.push_back({"TOTAL_LIBRAS", N(libras)});
     d.celdas.push_back({"TOTAL_QUINTALES", N(aQuintales(libras))});
     d.celdas.push_back({"TOTAL_GALONES", galones > 0 ? N(galones) : Valor()});
@@ -80,19 +87,27 @@ Documento docCierreCaja(const Empresa& e, const ResumenCaja& r, const std::vecto
     d.celdas.push_back({"FECHA", F(r.fecha)});
     d.celdas.push_back({"ESTADO", T(r.cierre ? "CERRADA a las " + r.cierre->hora.substr(0, 5) : "ABIERTA (sin cerrar)")});
     d.celdas.push_back({"SALDO_INICIAL", L(r.cierre ? r.cierre->saldoInicial : r.saldoInicial)});
+    d.celdas.push_back({"ANTERIOR", L(r.saldoAnterior)});
     d.celdas.push_back({"INGRESOS", L(r.ingresos)});
     d.celdas.push_back({"EGRESOS", L(r.egresos)});
     d.celdas.push_back({"ESPERADO", L(r.cierre ? r.cierre->saldoEsperado : r.esperado)});
     d.celdas.push_back({"CONTADO", r.cierre ? L(r.cierre->efectivoContado) : Valor(std::string("—"))});
     d.celdas.push_back({"DIFERENCIA", r.cierre ? L(r.cierre->diferencia) : Valor(std::string("—"))});
     d.celdas.push_back({"NOTAS", T(r.cierre ? r.cierre->notas : std::string())});
+    // Entradas y salidas de cada cuenta (uva, pergamino y general).
+    const char* claves[] = {"GEN", "UVA", "PERG"};
+    for (int i = 0; i < 3; ++i) {
+        d.celdas.push_back({std::string("ENT_") + claves[i], L(r.ingresosCuenta[i])});
+        d.celdas.push_back({std::string("SAL_") + claves[i], L(r.egresosCuenta[i])});
+    }
     TablaDocumento t;
     t.nombre = "MOVIMIENTOS";
-    t.formatos = {FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_LEMPIRAS, FMT_LEMPIRAS};
+    t.formatos = {FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_LEMPIRAS, FMT_LEMPIRAS};
     for (const auto& m : movimientos) {
         const bool entrada = m.tipo == TipoMovimiento::Ingreso;
-        t.filas.push_back({T(m.hora.substr(0, 5)), T(entrada ? "Entrada" : "Salida"), T(nombreOrigenMovimiento(m.origen)),
-                           T(m.concepto), T(m.referencia), entrada ? L(m.monto) : Valor(), entrada ? Valor() : L(m.monto)});
+        t.filas.push_back({T(m.hora.substr(0, 5)), T(entrada ? "Entrada" : "Salida"), T(nombreCuenta(m.categoria)),
+                           T(nombreOrigenMovimiento(m.origen)), T(m.concepto), T(m.referencia),
+                           entrada ? L(m.monto) : Valor(), entrada ? Valor() : L(m.monto)});
     }
     d.tablas.push_back(t);
     return d;
@@ -157,12 +172,14 @@ Documento docEstadoCuenta(const Empresa& e, const Cliente& c, const std::vector<
 }
 
 // ------------------------------------------------------------------ Deudas pendientes
-Documento docDeudasPendientes(const Empresa& e, const std::vector<Deuda>& deudas, const Fecha& hoy) {
+Documento docDeudasPendientes(const Empresa& e, const std::vector<Deuda>& deudas, const Fecha& hoy, int categoria) {
     Documento d;
     d.plantilla = "ReporteDeudas.xlsx";
     d.subcarpeta = "Reportes";
-    d.nombreArchivo = "Deudas_pendientes_" + hoy.iso();
+    d.nombreArchivo = "Deudas_pendientes_" + hoy.iso() + (categoria ? std::string("_") + nombreCuenta(categoria) : "");
     encabezado(d, e);
+    d.celdas.push_back({"CUENTA", T(categoria ? std::string("Cuenta de ") + (categoria == CATEGORIA_UVA ? "uva" : "pergamino")
+                                              : std::string("Cuentas de uva y de pergamino"))});
     d.celdas.push_back({"FECHA", F(hoy)});
     Centavos porPagar = 0;
     Centavos porCobrar = 0;
@@ -183,7 +200,8 @@ Documento docDeudasPendientes(const Empresa& e, const std::vector<Deuda>& deudas
             ++cantCobrar;
         }
         if (urgenciaDeuda(x, hoy, 0) == -1) ++vencidas;
-        t.filas.push_back({N(static_cast<double>(x.id)), T(x.clienteNombre), T(x.clienteDni), T(nombreTipoDeuda(x.tipo)),
+        t.filas.push_back({N(static_cast<double>(x.id)), T(x.clienteNombre), T(x.clienteDni),
+                           T(std::string(nombreTipoDeuda(x.tipo)) + " · " + nombreCuenta(x.categoria)),
                            T(x.origen), T(x.concepto), F(x.fecha), x.vencimiento ? Valor(*x.vencimiento) : Valor(),
                            L(x.monto), L(x.saldo), T(estadoDeuda(x, hoy))});
     }
@@ -198,12 +216,21 @@ Documento docDeudasPendientes(const Empresa& e, const std::vector<Deuda>& deudas
 
 // ------------------------------------------------------------------ Compras del período
 Documento docReporteCompras(const Empresa& e, const Fecha& desde, const Fecha& hasta,
-                            const std::vector<Factura>& facturas, const std::vector<FilaCompra>& filas) {
+                            const std::vector<Factura>& todas, const std::vector<FilaCompra>& todasFilas, int categoria) {
+    // Solo la cuenta pedida (uva o pergamino), o las dos.
+    std::vector<Factura> facturas;
+    std::vector<FilaCompra> filas;
+    for (const auto& f : todas)
+        if (!categoria || f.categoria == categoria) facturas.push_back(f);
+    for (const auto& f : todasFilas)
+        if (!categoria || f.categoria == categoria) filas.push_back(f);
     Documento d;
     d.plantilla = "ReporteCompras.xlsx";
     d.subcarpeta = "Reportes";
-    d.nombreArchivo = "Compras_" + rango(desde, hasta);
+    d.nombreArchivo = "Compras_" + rango(desde, hasta) + (categoria ? std::string("_") + nombreCuenta(categoria) : "");
     encabezado(d, e);
+    d.celdas.push_back({"CUENTA", T(categoria ? std::string("Solo café ") + (categoria == CATEGORIA_UVA ? "uva" : "pergamino")
+                                              : std::string("Café uva y pergamino"))});
     d.celdas.push_back({"DESDE", F(desde)});
     d.celdas.push_back({"HASTA", F(hasta)});
 

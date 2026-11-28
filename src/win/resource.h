@@ -38,6 +38,7 @@
 #define IDD_RESPALDOS_NUBE 235
 #define IDD_ACTUALIZACION 236
 #define IDD_CLIENTE_NUEVO 237
+#define IDD_APERTURA 238
 
 // ---------------------------------------------------------------- Menú
 #define IDM_RESPALDAR 40001
@@ -109,6 +110,8 @@
 #define IDC_F_CLI_DATOS 1036
 #define IDC_F_CLI_DEUDA 1037
 #define IDC_F_CLI_QUITAR 1038
+#define IDC_F_SACOS 1039
+#define IDC_F_TARA 1040
 
 // ---------------------------------------------------------------- Historial
 #define IDC_H_DESDE 1101
@@ -171,6 +174,7 @@
 #define IDC_D_REPORTE 1410
 #define IDC_D_RESUMEN 1411
 #define IDC_D_LISTA 1412
+#define IDC_D_CUENTA 1413
 
 // ---------------------------------------------------------------- Caja
 #define IDC_K_FECHA 1501
@@ -190,6 +194,11 @@
 #define IDC_K_AVISO 1515
 #define IDC_K_LISTA 1516
 #define IDC_K_HOY 1517
+#define IDC_K_ANTERIOR 1518
+#define IDC_K_APERTURA 1519
+#define IDC_K_ABRIR 1520
+#define IDC_K_APERTURA_INFO 1521
+#define IDC_K_CUENTAS 1522
 
 // ---------------------------------------------------------------- Ventas
 #define IDC_V_DNI 1601
@@ -241,6 +250,7 @@
 #define IDC_R_PERIODO 1716
 #define IDC_R_LBL_A 1717
 #define IDC_R_INVENTARIO 1718
+#define IDC_R_CUENTA 1719
 
 // ---------------------------------------------------------------- Configuración
 #define IDC_G_EMPRESA 1801
@@ -273,6 +283,7 @@
 #define IDC_G_PLANTILLAS 1828
 #define IDC_G_DISENO 1829
 #define IDC_G_NUBE 1830
+#define IDC_G_PESO_SACO 1831
 
 // ---------------------------------------------------------------- Diálogos
 #define IDC_S_BUSCAR 2001
@@ -295,6 +306,7 @@
 #define IDC_N_CLI_NOMBRE 2115
 #define IDC_N_CLI_DEUDA 2116
 #define IDC_N_CLI_CAMBIAR 2117
+#define IDC_N_CUENTA 2118
 
 #define IDC_DD_INFO 2201
 #define IDC_DD_LISTA 2202
@@ -329,6 +341,8 @@
 #define IDC_L_INFO 2705
 #define IDC_L_AYUDA 2706
 #define IDC_L_OLVIDO 2707
+#define IDC_L_TARJETAS 2708
+#define IDC_L_USUARIO_LBL 2709
 
 #define IDC_K2_INFO 2801
 #define IDC_K2_ACTUAL 2802
@@ -384,6 +398,10 @@
 #define IDC_CN_CARNET 3805
 #define IDC_CN_DIR 3806
 #define IDC_CN_INFO 3807
+
+#define IDC_AP_INFO 3901
+#define IDC_AP_MONTO 3902
+#define IDC_AP_DIFERENCIA 3903
 
 // Control de pestañas de la ventana principal.
 #define IDC_PESTANAS 3000

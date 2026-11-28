@@ -83,6 +83,8 @@ bool dialogoNuevaDeuda(HWND padre);
 void dialogoDetalleDeuda(HWND padre, long deudaId);
 bool dialogoAbono(HWND padre, long deudaId);
 bool dialogoMovimiento(HWND padre, const Fecha& fecha);
+// Al empezar el día: dinero con que abre la caja (se compara con lo que quedó en el cierre anterior).
+bool dialogoApertura(HWND padre);
 std::optional<std::string> pedirTexto(HWND padre, const std::string& titulo, const std::string& pregunta,
                                       const std::string& inicial = std::string());
 void dialogoRecordatorio(HWND padre, const Recordatorio& r);

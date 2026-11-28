@@ -51,7 +51,7 @@ struct DisenoDocumento {
     int numero;
     std::string nombre;
 };
-constexpr int DISENO_COMPROBANTE_ACTUAL = 1;
+constexpr int DISENO_COMPROBANTE_ACTUAL = 2;
 std::vector<DisenoDocumento> disenosComprobante();
 Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, int marcaAgua,
                          int diseno = DISENO_COMPROBANTE_ACTUAL);

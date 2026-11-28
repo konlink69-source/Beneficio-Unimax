@@ -123,6 +123,7 @@ private:
         comboSeleccionar(h_, IDC_G_IMPRESORA, seleccion);
         ponerTexto(h_, IDC_G_COPIAS, std::to_string(r.configEntero("CopiasComprobante", 1)));
         ponerTexto(h_, IDC_G_MINIMO, formatoMonto(App::instancia().minimoCaja()));
+        ponerTexto(h_, IDC_G_PESO_SACO, r.config("PesoSaco", "1"));
         CheckDlgButton(h_, IDC_G_PDF_COMP, r.config("GuardarPdfComprobante", "1") == "1" ? BST_CHECKED : BST_UNCHECKED);
         comboSeleccionar(h_, IDC_G_MARCA, App::instancia().marcaAgua());
         // Versiones de documentos (las anteriores se conservan al actualizar).
@@ -137,7 +138,7 @@ private:
         comboSeleccionar(h_, IDC_G_PLANTILLAS, vSel);
         SendDlgItemMessageW(h_, IDC_G_DISENO, CB_RESETCONTENT, 0, 0);
         for (const auto& d : disenosComprobante()) comboAgregar(h_, IDC_G_DISENO, d.nombre, d.numero);
-        comboSeleccionar(h_, IDC_G_DISENO, r.configEntero("DisenoComprobante", DISENO_COMPROBANTE_ACTUAL));
+        comboSeleccionar(h_, IDC_G_DISENO, r.configEntero("DisenoFactura", DISENO_COMPROBANTE_ACTUAL));
 
         ponerTexto(h_, IDC_G_RUTA, "Base de datos: " + U(App::instancia().rutas().baseDatos) +
                                        "\nComprobantes y reportes: " + U(App::instancia().rutas().documentos));
@@ -159,6 +160,9 @@ private:
         if (!copias || *copias < 1 || *copias > 5) return mostrarAviso(h_, "Las copias del comprobante deben ser de 1 a 5.");
         const auto minimo = leerMonto(h_, IDC_G_MINIMO);
         if (!minimo || *minimo < 0) return mostrarAviso(h_, "El monto mínimo de caja no es válido.");
+        const auto pesoSaco = parsearDecimal(texto(h_, IDC_G_PESO_SACO));
+        if (!pesoSaco || *pesoSaco < 0 || *pesoSaco > 20)
+            return mostrarAviso(h_, "La tara de un saco debe ser un número de libras entre 0 y 20.");
         if (!autorizar(h_, "cambiar la configuración")) return;
         Repositorio& r = repo();
         const int marcaAnterior = App::instancia().marcaAgua();
@@ -180,11 +184,12 @@ private:
             const LPARAM v = comboDato(h_, IDC_G_PLANTILLAS, 0);
             r.setConfig("PlantillasEnUso",
                         (v >= 0 && static_cast<size_t>(v) < versiones_.size()) ? versiones_[static_cast<size_t>(v)].first : "");
-            r.setConfig("DisenoComprobante", std::to_string(comboDato(h_, IDC_G_DISENO, DISENO_COMPROBANTE_ACTUAL)));
+            r.setConfig("DisenoFactura", std::to_string(comboDato(h_, IDC_G_DISENO, DISENO_COMPROBANTE_ACTUAL)));
             r.setConfig("CopiasComprobante", std::to_string(static_cast<long>(*copias)));
             r.setConfig("GuardarPdfComprobante", IsDlgButtonChecked(h_, IDC_G_PDF_COMP) == BST_CHECKED ? "1" : "0");
             r.setConfig("MarcaAgua", std::to_string(marca));
             r.setConfig("MinimoCaja", formatoMonto(*minimo));
+            r.setConfig("PesoSaco", formatoDecimal(*pesoSaco, 2));
             if (marca != marcaAnterior) App::instancia().refrescarMarcaAgua();
             if (hora != horaAnterior && avisoWindowsActivo()) {
                 std::string error;

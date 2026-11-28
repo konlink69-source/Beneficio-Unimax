@@ -111,8 +111,8 @@ BEGIN
     GROUPBOX        "1. Cliente (productor que vende el café)", IDC_STATIC, 6, 2, 548, 46
     EDITTEXT        IDC_F_BUSCA, 14, 18, 214, 19, ES_AUTOHSCROLL
     LTEXT           "", IDC_F_CLI_NOMBRE, 240, 15, 250, 14, SS_ENDELLIPSIS
-    LTEXT           "", IDC_F_CLI_DATOS, 240, 31, 200, 10, SS_ENDELLIPSIS
-    RTEXT           "", IDC_F_CLI_DEUDA, 440, 31, 108, 10
+    LTEXT           "", IDC_F_CLI_DATOS, 240, 28, 250, 9, SS_ENDELLIPSIS
+    LTEXT           "", IDC_F_CLI_DEUDA, 240, 38, 308, 9, SS_ENDELLIPSIS
     PUSHBUTTON      "Cambiar", IDC_F_CLI_QUITAR, 496, 13, 52, 15
 
     LTEXT           "Comprobante No.:", IDC_STATIC, 8, 57, 62, 8
@@ -122,38 +122,43 @@ BEGIN
     LTEXT           "", IDC_F_PRECIOS, 292, 57, 262, 18
 
     GROUPBOX        "2. Café pesado (el pago se calcula por libra; 1 quintal = 100 libras)", IDC_STATIC, 6, 72, 548, 50
-    LTEXT           "Tipo de café:", IDC_STATIC, 14, 84, 60, 8
-    COMBOBOX        IDC_F_TIPO, 14, 94, 92, 80, COMBO
-    LTEXT           "Peso:", IDC_STATIC, 112, 84, 40, 8
-    EDITTEXT        IDC_F_CANTIDAD, 112, 94, 52, 14, NUM
-    COMBOBOX        IDC_F_UNIDAD, 166, 94, 58, 60, COMBO
-    LTEXT           "Galones (dato):", IDC_STATIC, 230, 84, 56, 8
-    EDITTEXT        IDC_F_GALONES, 230, 94, 50, 14, NUM
-    LTEXT           "Precio por libra (L):", IDC_STATIC, 286, 84, 64, 8
-    EDITTEXT        IDC_F_PRECIO, 286, 94, 58, 14, NUM
-    LTEXT           "Subtotal:", IDC_STATIC, 352, 84, 80, 8
-    LTEXT           "", IDC_F_SUBTOTAL, 352, 96, 84, 10
-    LTEXT           "", IDC_F_PESO_INFO, 112, 110, 324, 9
-    PUSHBUTTON      "Agregar línea", IDC_F_AGREGAR, 440, 92, 54, 16
-    PUSHBUTTON      "Quitar línea", IDC_F_QUITAR, 496, 92, 52, 16
+    LTEXT           "Tipo de café", IDC_STATIC, 14, 84, 80, 8
+    COMBOBOX        IDC_F_TIPO, 14, 94, 84, 80, COMBO
+    LTEXT           "Peso bruto", IDC_STATIC, 104, 84, 90, 8
+    EDITTEXT        IDC_F_CANTIDAD, 104, 94, 46, 14, NUM
+    COMBOBOX        IDC_F_UNIDAD, 152, 94, 50, 60, COMBO
+    LTEXT           "Sacos", IDC_STATIC, 208, 84, 30, 8
+    EDITTEXT        IDC_F_SACOS, 208, 94, 30, 14, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL
+    LTEXT           "Tara (lb)", IDC_STATIC, 244, 84, 40, 8
+    EDITTEXT        IDC_F_TARA, 244, 94, 40, 14, NUM
+    LTEXT           "Galones", IDC_STATIC, 290, 84, 36, 8
+    EDITTEXT        IDC_F_GALONES, 290, 94, 36, 14, NUM
+    LTEXT           "Precio por libra", IDC_STATIC, 332, 84, 56, 8
+    EDITTEXT        IDC_F_PRECIO, 332, 94, 52, 14, NUM
+    LTEXT           "Subtotal", IDC_STATIC, 390, 84, 48, 8
+    LTEXT           "", IDC_F_SUBTOTAL, 390, 96, 50, 10, SS_ENDELLIPSIS
+    LTEXT           "", IDC_F_PESO_INFO, 104, 110, 336, 9, SS_ENDELLIPSIS
+    PUSHBUTTON      "Agregar línea", IDC_F_AGREGAR, 444, 92, 52, 16
+    PUSHBUTTON      "Quitar línea", IDC_F_QUITAR, 500, 92, 48, 16
 
     CONTROL         "", IDC_F_LINEAS, "SysListView32", LISTA, 6, 126, 548, 82
 
-    LTEXT           "TOTAL A PAGAR:", IDC_STATIC, 8, 217, 62, 8
-    LTEXT           "", IDC_F_TOTAL, 72, 213, 260, 16
-    LTEXT           "Pagado ahora en efectivo (L):", IDC_STATIC, 8, 237, 102, 8
-    EDITTEXT        IDC_F_PAGADO, 112, 234, 72, 14, NUM
-    LTEXT           "Saldo que queda debiendo el beneficio:", IDC_STATIC, 194, 237, 136, 8
-    LTEXT           "", IDC_F_SALDO, 332, 237, 90, 9
-    LTEXT           "Fecha de pago del saldo:", IDC_STATIC, 8, 255, 102, 8
-    CONTROL         "", IDC_F_VENCE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | DTS_SHOWNONE | WS_TABSTOP, 112, 252, 72, 14
-    LTEXT           "(opcional) El saldo queda registrado como deuda y aparece en el recordatorio diario.", IDC_STATIC, 194, 255, 360, 9
-    LTEXT           "Observaciones:", IDC_STATIC, 8, 273, 56, 8
-    EDITTEXT        IDC_F_OBS, 66, 270, 190, 14, ES_AUTOHSCROLL
-    PUSHBUTTON      "Informe del día", IDC_F_INFORME, 262, 268, 66, 18
-    PUSHBUTTON      "Guardar e imprimir", IDC_F_GUARDAR_IMP, 332, 268, 80, 18
-    PUSHBUTTON      "Guardar", IDC_F_GUARDAR, 416, 268, 54, 18
-    PUSHBUTTON      "Nuevo (limpiar)", IDC_F_LIMPIAR, 474, 268, 80, 18
+    GROUPBOX        "3. Pago", IDC_STATIC, 6, 212, 548, 84
+    LTEXT           "TOTAL A PAGAR:", IDC_STATIC, 14, 229, 62, 8
+    LTEXT           "", IDC_F_TOTAL, 78, 225, 286, 16, SS_ENDELLIPSIS
+    LTEXT           "Pagado ahora (L):", IDC_STATIC, 14, 249, 84, 8
+    EDITTEXT        IDC_F_PAGADO, 100, 246, 76, 15, NUM
+    LTEXT           "Queda debiendo el beneficio:", IDC_STATIC, 186, 249, 100, 8
+    LTEXT           "", IDC_F_SALDO, 288, 249, 76, 9
+    LTEXT           "Fecha de pago del saldo:", IDC_STATIC, 14, 266, 84, 8
+    CONTROL         "", IDC_F_VENCE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | DTS_SHOWNONE | WS_TABSTOP, 100, 263, 76, 15
+    LTEXT           "Opcional: el saldo queda anotado como deuda.", IDC_STATIC, 186, 266, 178, 9
+    LTEXT           "Observaciones:", IDC_STATIC, 14, 283, 84, 8
+    EDITTEXT        IDC_F_OBS, 100, 280, 264, 14, ES_AUTOHSCROLL
+    PUSHBUTTON      "Guardar e imprimir", IDC_F_GUARDAR_IMP, 374, 222, 172, 22
+    PUSHBUTTON      "Guardar", IDC_F_GUARDAR, 374, 249, 84, 18
+    PUSHBUTTON      "Nuevo (limpiar)", IDC_F_LIMPIAR, 462, 249, 84, 18
+    PUSHBUTTON      "Informe del día", IDC_F_INFORME, 374, 272, 172, 18
 END
 
 // =====================================================================  Facturas por cliente
@@ -242,9 +247,10 @@ STYLE ESTILO_PAGINA
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
     LTEXT           "Mostrar:", IDC_STATIC, 8, 9, 30, 8
-    COMBOBOX        IDC_D_TIPO, 40, 6, 150, 80, COMBO
-    COMBOBOX        IDC_D_ESTADO, 194, 6, 110, 60, COMBO
-    EDITTEXT        IDC_D_FILTRO, 312, 4, 242, 19, ES_AUTOHSCROLL
+    COMBOBOX        IDC_D_TIPO, 40, 6, 128, 80, COMBO
+    COMBOBOX        IDC_D_ESTADO, 172, 6, 96, 60, COMBO
+    COMBOBOX        IDC_D_CUENTA, 272, 6, 86, 60, COMBO
+    EDITTEXT        IDC_D_FILTRO, 364, 4, 190, 19, ES_AUTOHSCROLL
     PUSHBUTTON      "Nuevo préstamo / deuda...", IDC_D_NUEVA, 6, 26, 100, 16
     PUSHBUTTON      "Registrar abono...", IDC_D_ABONO, 110, 26, 74, 16
     PUSHBUTTON      "Ver abonos...", IDC_D_DETALLE, 188, 26, 60, 16
@@ -261,31 +267,44 @@ STYLE ESTILO_PAGINA
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
     LTEXT           "Fecha:", IDC_STATIC, 8, 9, 24, 8
-    CONTROL         "", IDC_K_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 34, 6, 70, 14
-    PUSHBUTTON      "Hoy", IDC_K_HOY, 108, 5, 30, 16
-    LTEXT           "", IDC_K_ESTADO, 146, 9, 150, 9
-    PUSHBUTTON      "Entrada / salida manual...", IDC_K_MOV, 300, 5, 96, 16
-    PUSHBUTTON      "Eliminar movimiento manual", IDC_K_ELIMINAR, 400, 5, 104, 16
-    GROUPBOX        "Resumen del día", IDC_STATIC, 6, 24, 548, 82
-    LTEXT           "Restante del día anterior (saldo inicial):", IDC_STATIC, 14, 38, 140, 8
-    RTEXT           "", IDC_K_INICIAL, 156, 38, 84, 9
-    LTEXT           "+ Entradas del día:", IDC_STATIC, 14, 52, 140, 8
-    RTEXT           "", IDC_K_INGRESOS, 156, 52, 84, 9
-    LTEXT           "− Salidas del día:", IDC_STATIC, 14, 66, 140, 8
-    RTEXT           "", IDC_K_EGRESOS, 156, 66, 84, 9
-    LTEXT           "= Debe haber en caja:", IDC_STATIC, 14, 84, 140, 9
-    RTEXT           "", IDC_K_ESPERADO, 156, 81, 84, 14
-    LTEXT           "Dinero contado en caja (L):", IDC_STATIC, 256, 38, 96, 8
-    EDITTEXT        IDC_K_CONTADO, 354, 35, 80, 14, NUM
-    LTEXT           "Diferencia:", IDC_STATIC, 256, 56, 96, 8
-    LTEXT           "", IDC_K_DIFERENCIA, 354, 56, 190, 9
-    LTEXT           "Notas del cierre:", IDC_STATIC, 256, 74, 96, 8
-    EDITTEXT        IDC_K_NOTAS, 354, 71, 192, 14, ES_AUTOHSCROLL
-    PUSHBUTTON      "Cerrar caja del día", IDC_K_CERRAR, 440, 34, 106, 16
-    PUSHBUTTON      "Reabrir caja", IDC_K_REABRIR, 354, 88, 60, 14
-    PUSHBUTTON      "Imprimir (Excel)", IDC_K_REPORTE, 418, 88, 64, 14
-    LTEXT           "", IDC_K_AVISO, 8, 110, 546, 9
-    CONTROL         "", IDC_K_LISTA, "SysListView32", LISTA, 6, 122, 548, 170
+    CONTROL         "", IDC_K_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 34, 5, 72, 16
+    PUSHBUTTON      "Hoy", IDC_K_HOY, 110, 5, 30, 16
+    LTEXT           "", IDC_K_ESTADO, 148, 9, 150, 9
+    PUSHBUTTON      "Entrada / salida manual...", IDC_K_MOV, 330, 5, 104, 16
+    PUSHBUTTON      "Eliminar movimiento manual", IDC_K_ELIMINAR, 438, 5, 116, 16
+
+    GROUPBOX        "1. Apertura del día", IDC_STATIC, 6, 26, 180, 84
+    LTEXT           "Quedó del cierre anterior:", IDC_STATIC, 14, 42, 92, 8
+    RTEXT           "", IDC_K_ANTERIOR, 106, 42, 72, 9
+    LTEXT           "Dinero con que abre (L):", IDC_STATIC, 14, 58, 90, 8
+    EDITTEXT        IDC_K_APERTURA, 106, 55, 72, 15, NUM
+    PUSHBUTTON      "Registrar apertura", IDC_K_ABRIR, 106, 73, 72, 15
+    LTEXT           "", IDC_K_APERTURA_INFO, 14, 92, 166, 16
+
+    GROUPBOX        "2. Movimientos del día", IDC_STATIC, 192, 26, 170, 84
+    LTEXT           "Saldo inicial:", IDC_STATIC, 200, 42, 70, 8
+    RTEXT           "", IDC_K_INICIAL, 272, 42, 82, 9
+    LTEXT           "+ Entradas:", IDC_STATIC, 200, 55, 70, 8
+    RTEXT           "", IDC_K_INGRESOS, 272, 55, 82, 9
+    LTEXT           "− Salidas:", IDC_STATIC, 200, 68, 70, 8
+    RTEXT           "", IDC_K_EGRESOS, 272, 68, 82, 9
+    LTEXT           "= Debe haber:", IDC_STATIC, 200, 89, 70, 9
+    RTEXT           "", IDC_K_ESPERADO, 272, 85, 82, 15
+
+    GROUPBOX        "3. Cierre del día", IDC_STATIC, 368, 26, 186, 84
+    LTEXT           "Dinero contado (L):", IDC_STATIC, 376, 42, 70, 8
+    EDITTEXT        IDC_K_CONTADO, 448, 39, 98, 15, NUM
+    LTEXT           "Diferencia:", IDC_STATIC, 376, 58, 70, 8
+    LTEXT           "", IDC_K_DIFERENCIA, 448, 58, 98, 9, SS_ENDELLIPSIS
+    LTEXT           "Notas:", IDC_STATIC, 376, 73, 28, 8
+    EDITTEXT        IDC_K_NOTAS, 406, 70, 140, 15, ES_AUTOHSCROLL
+    PUSHBUTTON      "Cerrar caja del día", IDC_K_CERRAR, 376, 89, 78, 15
+    PUSHBUTTON      "Reabrir", IDC_K_REABRIR, 458, 89, 40, 15
+    PUSHBUTTON      "Imprimir", IDC_K_REPORTE, 502, 89, 44, 15
+
+    LTEXT           "", IDC_K_CUENTAS, 8, 115, 546, 9, SS_ENDELLIPSIS
+    LTEXT           "", IDC_K_AVISO, 8, 126, 546, 9, SS_ENDELLIPSIS
+    CONTROL         "", IDC_K_LISTA, "SysListView32", LISTA, 6, 138, 548, 154
 END
 
 // =====================================================================  Ventas
@@ -296,8 +315,8 @@ BEGIN
     GROUPBOX        "Nueva venta de café", IDC_STATIC, 6, 2, 548, 98
     EDITTEXT        IDC_V_BUSCA, 14, 15, 206, 19, ES_AUTOHSCROLL
     LTEXT           "", IDC_V_CLI_NOMBRE, 230, 13, 256, 13, SS_ENDELLIPSIS
-    LTEXT           "", IDC_V_CLI_DATOS, 230, 27, 190, 9, SS_ENDELLIPSIS
-    RTEXT           "", IDC_V_CLI_DEUDA, 420, 27, 126, 9
+    LTEXT           "", IDC_V_CLI_DATOS, 230, 26, 260, 9, SS_ENDELLIPSIS
+    LTEXT           "", IDC_V_CLI_DEUDA, 230, 35, 316, 9, SS_ENDELLIPSIS
     PUSHBUTTON      "Cambiar", IDC_V_CLI_CAMBIAR, 496, 11, 50, 14
     LTEXT           "Venta No.:", IDC_STATIC, 14, 47, 36, 8
     LTEXT           "", IDC_V_NUMERO, 52, 47, 40, 9
@@ -339,6 +358,8 @@ BEGIN
     CONTROL         "", IDC_R_DESDE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 142, 16, 76, 16
     CTEXT           "a", IDC_R_LBL_A, 220, 20, 10, 8
     CONTROL         "", IDC_R_HASTA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 232, 16, 76, 16
+    LTEXT           "Cuenta:", IDC_STATIC, 330, 20, 30, 8
+    COMBOBOX        IDC_R_CUENTA, 362, 17, 120, 60, COMBO
     PUSHBUTTON      "Compras del período", IDC_R_COMPRAS, 6, 48, 136, 21
     LTEXT           "Comprobantes de compra con libras, quintales, galones y montos por tipo de café.", IDC_STATIC, 150, 54, 404, 9
     PUSHBUTTON      "Ventas del período", IDC_R_VENTAS, 6, 73, 136, 21
@@ -376,7 +397,7 @@ BEGIN
     LTEXT           "Dirección:", IDC_STATIC, 14, 53, 40, 8
     EDITTEXT        IDC_G_DIRECCION, 58, 51, 208, 14, ES_AUTOHSCROLL
 
-    GROUPBOX        "Caja y numeración", IDC_STATIC, 6, 82, 268, 94
+    GROUPBOX        "Caja, numeración y tara", IDC_STATIC, 6, 82, 268, 108
     LTEXT           "Saldo inicial de la caja (L):", IDC_STATIC, 14, 97, 100, 8
     EDITTEXT        IDC_G_APERTURA, 116, 95, 70, 14, NUM
     LTEXT           "Dinero en caja el primer día de uso (solo cuenta antes del primer cierre).", IDC_STATIC, 14, 112, 252, 9
@@ -387,11 +408,14 @@ BEGIN
     LTEXT           "Alerta si en caja hay menos de (L):", IDC_STATIC, 148, 124, 120, 8
     EDITTEXT        IDC_G_MINIMO, 148, 135, 70, 14, NUM
     AUTOCHECKBOX    "Guardar en PDF los reportes de Excel", IDC_G_PDF, 14, 161, 250, 10
+    LTEXT           "Tara de un saco (lb):", IDC_STATIC, 14, 177, 84, 8
+    EDITTEXT        IDC_G_PESO_SACO, 100, 175, 40, 14, NUM
+    LTEXT           "Se resta por cada saco (se puede cambiar en cada línea).", IDC_STATIC, 146, 172, 124, 16
 
-    GROUPBOX        "Archivos", IDC_STATIC, 6, 180, 268, 76
-    LTEXT           "", IDC_G_RUTA, 14, 192, 252, 36
-    PUSHBUTTON      "Respaldar base de datos...", IDC_G_RESPALDAR, 14, 233, 110, 16
-    PUSHBUTTON      "Abrir carpeta de datos", IDC_G_CARPETA, 128, 233, 96, 16
+    GROUPBOX        "Archivos", IDC_STATIC, 6, 194, 268, 76
+    LTEXT           "", IDC_G_RUTA, 14, 206, 252, 36
+    PUSHBUTTON      "Respaldar base de datos...", IDC_G_RESPALDAR, 14, 247, 110, 16
+    PUSHBUTTON      "Abrir carpeta de datos", IDC_G_CARPETA, 128, 247, 96, 16
 
     GROUPBOX        "Recordatorio diario de deudas", IDC_STATIC, 280, 2, 274, 102
     LTEXT           "Avisar las deudas que vencen en los próximos", IDC_STATIC, 288, 17, 160, 8
@@ -427,7 +451,7 @@ BEGIN
     COMBOBOX        IDC_G_DISENO, 374, 291, 100, 80, COMBO
     PUSHBUTTON      "Google Drive...", IDC_G_NUBE, 478, 290, 68, 16
 
-    PUSHBUTTON      "Guardar configuración", IDC_G_GUARDAR, 6, 264, 110, 20
+    PUSHBUTTON      "Guardar configuración", IDC_G_GUARDAR, 6, 278, 110, 20
 END
 // =====================================================================  Diálogos modales
 IDD_SEL_CLIENTE DIALOGEX 0, 0, 520, 262
@@ -441,7 +465,7 @@ BEGIN
     DEFPUSHBUTTON   "Seleccionar", IDOK, 393, 240, 60, 16
     PUSHBUTTON      "Cancelar", IDCANCEL, 458, 240, 55, 16
 END
-IDD_NUEVA_DEUDA DIALOGEX 0, 0, 330, 236
+IDD_NUEVA_DEUDA DIALOGEX 0, 0, 330, 264
 STYLE ESTILO_MODAL
 CAPTION "Nuevo préstamo o deuda"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -450,24 +474,26 @@ BEGIN
     EDITTEXT        IDC_N_BUSCA, 14, 17, 302, 17, ES_AUTOHSCROLL
     LTEXT           "", IDC_N_CLI_NOMBRE, 14, 37, 240, 12, SS_ENDELLIPSIS
     PUSHBUTTON      "Cambiar", IDC_N_CLI_CAMBIAR, 270, 36, 46, 13
-    LTEXT           "", IDC_N_INFO, 9, 55, 200, 9, SS_ENDELLIPSIS
-    RTEXT           "", IDC_N_CLI_DEUDA, 210, 55, 113, 9
-    AUTORADIOBUTTON "El cliente le debe al beneficio (préstamo o adelanto que se le entrega)", IDC_N_PORCOBRAR, 14, 68, 300, 10, WS_GROUP | WS_TABSTOP
-    AUTORADIOBUTTON "El beneficio le debe al cliente (dinero que el beneficio recibe o debe)", IDC_N_PORPAGAR, 14, 80, 300, 10
-    LTEXT           "Origen:", IDC_STATIC, 14, 98, 50, 8
-    COMBOBOX        IDC_N_ORIGEN, 70, 96, 100, 80, COMBO | WS_GROUP
-    LTEXT           "Monto (L):", IDC_STATIC, 180, 98, 40, 8
-    EDITTEXT        IDC_N_MONTO, 222, 96, 94, 14, NUM
-    LTEXT           "Fecha:", IDC_STATIC, 14, 116, 50, 8
-    CONTROL         "", IDC_N_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 70, 114, 100, 14
-    LTEXT           "Fecha de pago:", IDC_STATIC, 180, 116, 52, 8
-    CONTROL         "", IDC_N_VENCE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | DTS_SHOWNONE | WS_TABSTOP, 234, 114, 82, 14
-    LTEXT           "Concepto:", IDC_STATIC, 14, 134, 50, 8
-    EDITTEXT        IDC_N_CONCEPTO, 70, 132, 246, 14, ES_AUTOHSCROLL
-    AUTOCHECKBOX    "El dinero sale o entra de la caja ahora", IDC_N_CAJA, 14, 152, 300, 10
-    LTEXT           "", IDC_N_CAJA_INFO, 26, 164, 290, 26
-    DEFPUSHBUTTON   "Guardar", IDOK, 218, 212, 50, 16
-    PUSHBUTTON      "Cancelar", IDCANCEL, 273, 212, 50, 16
+    LTEXT           "", IDC_N_INFO, 9, 55, 314, 9, SS_ENDELLIPSIS
+    LTEXT           "", IDC_N_CLI_DEUDA, 9, 65, 314, 9, SS_ENDELLIPSIS
+    AUTORADIOBUTTON "El cliente le debe al beneficio (préstamo o adelanto que se le entrega)", IDC_N_PORCOBRAR, 14, 78, 300, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "El beneficio le debe al cliente (dinero que el beneficio recibe o debe)", IDC_N_PORPAGAR, 14, 90, 300, 10
+    LTEXT           "Origen:", IDC_STATIC, 14, 108, 50, 8
+    COMBOBOX        IDC_N_ORIGEN, 70, 106, 100, 80, COMBO | WS_GROUP
+    LTEXT           "Monto (L):", IDC_STATIC, 180, 108, 40, 8
+    EDITTEXT        IDC_N_MONTO, 222, 106, 94, 14, NUM
+    LTEXT           "Fecha:", IDC_STATIC, 14, 126, 50, 8
+    CONTROL         "", IDC_N_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 70, 124, 100, 14
+    LTEXT           "Fecha de pago:", IDC_STATIC, 180, 126, 52, 8
+    CONTROL         "", IDC_N_VENCE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | DTS_SHOWNONE | WS_TABSTOP, 234, 124, 82, 14
+    LTEXT           "Concepto:", IDC_STATIC, 14, 144, 50, 8
+    EDITTEXT        IDC_N_CONCEPTO, 70, 142, 246, 14, ES_AUTOHSCROLL
+    LTEXT           "Cuenta:", IDC_STATIC, 14, 162, 50, 8
+    COMBOBOX        IDC_N_CUENTA, 70, 160, 100, 60, COMBO
+    AUTOCHECKBOX    "El dinero sale o entra de la caja ahora", IDC_N_CAJA, 14, 180, 300, 10
+    LTEXT           "", IDC_N_CAJA_INFO, 26, 192, 290, 26
+    DEFPUSHBUTTON   "Guardar", IDOK, 218, 240, 50, 16
+    PUSHBUTTON      "Cancelar", IDCANCEL, 273, 240, 50, 16
 END
 
 IDD_DETALLE_DEUDA DIALOGEX 0, 0, 380, 236
@@ -542,23 +568,24 @@ BEGIN
 END
 
 // =====================================================================  Sesión y usuarios
-IDD_INGRESO DIALOGEX 0, 0, 300, 232
+IDD_INGRESO DIALOGEX 0, 0, 300, 246
 STYLE ESTILO_MODAL
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "Beneficio Unimax - Ingreso"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    CONTROL         "", IDC_L_LOGO, "Static", SS_BITMAP | SS_CENTERIMAGE, 20, 6, 260, 78
-    CTEXT           "Ingrese con su usuario y contraseña", IDC_L_TITULO, 10, 88, 280, 14
-    LTEXT           "Usuario:", IDC_STATIC, 26, 113, 64, 10
-    EDITTEXT        IDC_L_USUARIO, 92, 110, 176, 16, ES_AUTOHSCROLL
-    LTEXT           "Contraseña:", IDC_STATIC, 26, 135, 64, 10
-    EDITTEXT        IDC_L_CLAVE, 92, 132, 176, 16, ES_PASSWORD | ES_AUTOHSCROLL
-    LTEXT           "", IDC_L_INFO, 26, 153, 250, 9
-    LTEXT           "", IDC_L_AYUDA, 26, 164, 250, 18
-    DEFPUSHBUTTON   "Entrar", IDOK, 92, 186, 84, 18
-    PUSHBUTTON      "Salir", IDCANCEL, 184, 186, 84, 18
-    PUSHBUTTON      "¿Olvidó su contraseña?", IDC_L_OLVIDO, 92, 210, 176, 14
+    CONTROL         "", IDC_L_LOGO, "Static", SS_BITMAP | SS_CENTERIMAGE, 30, 4, 240, 58
+    CTEXT           "¿Quién va a ingresar?", IDC_L_TITULO, 10, 64, 280, 14
+    CONTROL         "", IDC_L_TARJETAS, "BeneficioUnimaxUsuarios", WS_TABSTOP, 14, 82, 272, 66
+    LTEXT           "Usuario:", IDC_L_USUARIO_LBL, 26, 108, 64, 10
+    EDITTEXT        IDC_L_USUARIO, 92, 105, 176, 17, ES_AUTOHSCROLL
+    LTEXT           "Contraseña:", IDC_STATIC, 26, 158, 64, 10
+    EDITTEXT        IDC_L_CLAVE, 92, 154, 176, 17, ES_PASSWORD | ES_AUTOHSCROLL
+    LTEXT           "", IDC_L_INFO, 26, 175, 250, 9
+    LTEXT           "", IDC_L_AYUDA, 26, 185, 250, 16
+    DEFPUSHBUTTON   "Entrar", IDOK, 92, 204, 84, 18
+    PUSHBUTTON      "Salir", IDCANCEL, 184, 204, 84, 18
+    PUSHBUTTON      "¿Olvidó su contraseña?", IDC_L_OLVIDO, 92, 226, 176, 14
 END
 
 IDD_CAMBIAR_CLAVE DIALOGEX 0, 0, 300, 160
@@ -710,4 +737,17 @@ BEGIN
     LTEXT           "", IDC_CN_INFO, 10, 142, 280, 18
     DEFPUSHBUTTON   "Guardar y elegir", IDOK, 166, 170, 70, 18
     PUSHBUTTON      "Cancelar", IDCANCEL, 240, 170, 50, 18
+END
+
+IDD_APERTURA DIALOGEX 0, 0, 290, 132
+STYLE ESTILO_MODAL
+CAPTION "Apertura de caja"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "", IDC_AP_INFO, 10, 10, 270, 30
+    LTEXT           "Dinero con que abre hoy (L):", IDC_STATIC, 10, 51, 104, 8
+    EDITTEXT        IDC_AP_MONTO, 118, 47, 90, 17, NUM
+    LTEXT           "", IDC_AP_DIFERENCIA, 10, 72, 270, 20
+    DEFPUSHBUTTON   "Registrar apertura", IDOK, 140, 106, 80, 18
+    PUSHBUTTON      "Más tarde", IDCANCEL, 226, 106, 54, 18
 END

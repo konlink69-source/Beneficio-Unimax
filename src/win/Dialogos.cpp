@@ -325,6 +325,9 @@ protected:
             [this](int id, COLORREF c) { colorTexto(id, c); }, [this] { enfocar(h_, IDC_N_MONTO); });
         CheckRadioButton(h_, IDC_N_PORCOBRAR, IDC_N_PORPAGAR, IDC_N_PORCOBRAR);
         for (const char* o : {"Préstamo", "Adelanto", "Deuda anterior", "Otro"}) comboAgregar(h_, IDC_N_ORIGEN, o, 0);
+        comboAgregar(h_, IDC_N_CUENTA, "Pergamino", CATEGORIA_PERGAMINO);
+        comboAgregar(h_, IDC_N_CUENTA, "Uva", CATEGORIA_UVA);
+        comboSeleccionar(h_, IDC_N_CUENTA, CATEGORIA_PERGAMINO);
         SendDlgItemMessageW(h_, IDC_N_ORIGEN, CB_SETCURSEL, 0, 0);
         configurarFecha(h_, IDC_N_FECHA);
         configurarFecha(h_, IDC_N_VENCE);
@@ -372,10 +375,12 @@ protected:
             d.fecha = leerFecha(h_, IDC_N_FECHA);
             d.vencimiento = leerFechaOpc(h_, IDC_N_VENCE);
             d.concepto = texto(h_, IDC_N_CONCEPTO);
+            d.categoria = static_cast<int>(comboDato(h_, IDC_N_CUENTA, CATEGORIA_PERGAMINO));
             const bool caja = IsDlgButtonChecked(h_, IDC_N_CAJA) == BST_CHECKED;
             std::string pregunta = "¿Registrar " + std::string(porCobrar() ? "que " + c.nombre + " le debe al beneficio "
                                                                            : "que el beneficio le debe a " + c.nombre + " ") +
-                                   formatoLempiras(d.monto) + "?";
+                                   formatoLempiras(d.monto) + " en la cuenta de " +
+                                   (d.categoria == CATEGORIA_UVA ? "UVA" : "PERGAMINO") + "?";
             if (caja) pregunta += porCobrar() ? "\n\nSe registrará una SALIDA de caja." : "\n\nSe registrará una ENTRADA de caja.";
             if (!confirmar(h_, pregunta)) {
                 cancelado = true;
@@ -407,6 +412,60 @@ private:
     }
     BuscadorCliente cliente_;
 };
+
+// ================================================================ Apertura de caja
+class DlgApertura : public DialogoModal {
+protected:
+    void alIniciar() override {
+        r_ = repo().resumenCaja(Fecha::hoy());
+        ponerTexto(h_, IDC_AP_INFO, "Antes de empezar, cuente el dinero que hay en la caja.\nEn el cierre anterior quedaron " +
+                                        formatoLempiras(r_.saldoAnterior) + ".");
+        ponerFuente(h_, IDC_AP_MONTO, fuente(tamanoLetra() * 1.3, true));
+        ponerFuente(h_, IDC_AP_DIFERENCIA, fuenteNegrita());
+        enfocar(h_, IDC_AP_MONTO);
+    }
+    bool alComando(int id, int codigo) override {
+        if (id == IDC_AP_MONTO && codigo == EN_CHANGE) {
+            const auto m = leerMonto(h_, IDC_AP_MONTO);
+            if (!m) {
+                ponerTexto(h_, IDC_AP_DIFERENCIA, "");
+            } else if (*m == r_.saldoAnterior) {
+                ponerTexto(h_, IDC_AP_DIFERENCIA, "Coincide con lo que quedó en el cierre anterior.");
+                colorTexto(IDC_AP_DIFERENCIA, COLOR_VERDE);
+            } else {
+                const Centavos d = *m - r_.saldoAnterior;
+                ponerTexto(h_, IDC_AP_DIFERENCIA, "Hay " + formatoLempiras(d > 0 ? d : -d) + (d > 0 ? " más" : " menos") +
+                                                      " de lo que quedó en el cierre anterior.");
+                colorTexto(IDC_AP_DIFERENCIA, COLOR_ROJO);
+            }
+            return true;
+        }
+        return false;
+    }
+    bool alAceptar() override {
+        const auto m = leerMonto(h_, IDC_AP_MONTO);
+        if (!m || *m < 0) {
+            mostrarAviso(h_, "Escriba el dinero con que abre la caja.");
+            return false;
+        }
+        if (*m != r_.saldoAnterior &&
+            !confirmar(h_, "No coincide con el cierre anterior. ¿Registrar la apertura de todas formas?"))
+            return false;
+        return intentar(h_, [&] { repo().registrarApertura(Fecha::hoy(), *m); });
+    }
+
+private:
+    ResumenCaja r_;
+};
+
+}  // namespace
+
+bool dialogoApertura(HWND padre) {
+    DlgApertura d;
+    return d.mostrar(padre, IDD_APERTURA) == IDOK;
+}
+
+namespace {
 
 // ================================================================ Abono
 class DlgAbono : public DialogoModal {

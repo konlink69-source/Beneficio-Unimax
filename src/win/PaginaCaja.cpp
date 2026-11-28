@@ -6,6 +6,7 @@
 #include "win/Nube.h"
 #include "win/Paginas.h"
 #include "win/Sesion.h"
+#include "win/Tema.h"
 #include "win/resource.h"
 
 namespace bu::win {
@@ -23,6 +24,7 @@ public:
         lvConfigurar(h_, IDC_K_LISTA,
                      {{L"Hora", 36},
                       {L"Tipo", 44},
+                      {L"Cuenta", 56},
                       {L"Origen", 76},
                       {L"Concepto", 200},
                       {L"Referencia", 80},
@@ -34,6 +36,9 @@ public:
         ponerFuente(h_, IDC_K_DIFERENCIA, fuenteNegrita());
         colorTexto(IDC_K_ESPERADO, COLOR_CAFE);
         colorTexto(IDC_K_AVISO, COLOR_ROJO);
+        colorTexto(IDC_K_CUENTAS, tema::CAFE_CLARO);
+        ponerFuente(h_, IDC_K_APERTURA_INFO, fuenteNegrita());
+        ponerFuente(h_, IDC_K_CUENTAS, fuenteNegrita());
     }
 
     void alMostrar() override { cargar(true); }
@@ -49,6 +54,9 @@ public:
                 return true;
             case IDC_K_CERRAR:
                 cerrar();
+                return true;
+            case IDC_K_ABRIR:
+                registrarApertura();
                 return true;
             case IDC_K_REABRIR:
                 reabrir();
@@ -79,6 +87,7 @@ public:
 
     void alAceptar() override {
         if (GetFocus() == GetDlgItem(h_, IDC_K_CONTADO) && IsWindowEnabled(GetDlgItem(h_, IDC_K_CERRAR))) cerrar();
+        if (GetFocus() == GetDlgItem(h_, IDC_K_APERTURA) && IsWindowEnabled(GetDlgItem(h_, IDC_K_ABRIR))) registrarApertura();
     }
 
 private:
@@ -107,6 +116,36 @@ private:
                 ponerTexto(h_, IDC_K_NOTAS, "");
             }
         }
+        // Apertura: lo que escribió la cajera comparado con lo que quedó del cierre anterior.
+        ponerTexto(h_, IDC_K_ANTERIOR, formatoLempiras(resumen_.saldoAnterior));
+        if (resumen_.apertura) {
+            ponerTexto(h_, IDC_K_APERTURA, formatoMonto(*resumen_.apertura));
+            const Centavos dif = *resumen_.apertura - resumen_.saldoAnterior;
+            if (dif == 0) {
+                ponerTexto(h_, IDC_K_APERTURA_INFO, "Apertura registrada: coincide con el cierre anterior.");
+                colorTexto(IDC_K_APERTURA_INFO, COLOR_VERDE);
+            } else {
+                ponerTexto(h_, IDC_K_APERTURA_INFO, "Abre con " + formatoLempiras(dif > 0 ? dif : -dif) +
+                                                        (dif > 0 ? " más" : " menos") + " de lo que quedó.");
+                colorTexto(IDC_K_APERTURA_INFO, COLOR_ROJO);
+            }
+            ponerTexto(h_, IDC_K_ABRIR, "Corregir apertura");
+        } else {
+            if (limpiarContado) ponerTexto(h_, IDC_K_APERTURA, "");
+            ponerTexto(h_, IDC_K_APERTURA_INFO,
+                       cerrada || resumen_.bloqueada ? "" : "Cuente el dinero al abrir y regístrelo aquí.");
+            colorTexto(IDC_K_APERTURA_INFO, COLOR_GRIS);
+            ponerTexto(h_, IDC_K_ABRIR, "Registrar apertura");
+        }
+        soloLectura(h_, IDC_K_APERTURA, cerrada || resumen_.bloqueada);
+        habilitar(h_, IDC_K_ABRIR, !cerrada && !resumen_.bloqueada);
+        // Entradas y salidas de cada cuenta.
+        auto cuenta = [&](const char* nombre, int i) {
+            return std::string(nombre) + ":  entradas " + formatoLempiras(resumen_.ingresosCuenta[i]) + ",  salidas " +
+                   formatoLempiras(resumen_.egresosCuenta[i]);
+        };
+        ponerTexto(h_, IDC_K_CUENTAS, cuenta("Uva", CATEGORIA_UVA) + "        " + cuenta("Pergamino", CATEGORIA_PERGAMINO) +
+                                          "        " + cuenta("Otros", 0));
         soloLectura(h_, IDC_K_CONTADO, cerrada || resumen_.bloqueada);
         soloLectura(h_, IDC_K_NOTAS, cerrada || resumen_.bloqueada);
         habilitar(h_, IDC_K_CERRAR, !resumen_.bloqueada);
@@ -134,7 +173,8 @@ private:
         for (const auto& m : repo().movimientos(f)) {
             const bool entrada = m.tipo == TipoMovimiento::Ingreso;
             lvAgregar(h_, IDC_K_LISTA,
-                      {m.hora.substr(0, 5), entrada ? "Entrada" : "Salida", nombreOrigenMovimiento(m.origen), m.concepto,
+                      {m.hora.substr(0, 5), entrada ? "Entrada" : "Salida", nombreCuenta(m.categoria),
+                       nombreOrigenMovimiento(m.origen), m.concepto,
                        m.referencia, entrada ? formatoLempiras(m.monto) : std::string(),
                        entrada ? std::string() : formatoLempiras(m.monto), m.usuario},
                       m.id);
@@ -185,6 +225,22 @@ private:
         Nube::instancia().respaldoCierreCaja();
         cargar(false);
         if (confirmar(h_, "Caja cerrada. ¿Desea abrir el reporte del cierre en Excel para imprimirlo?")) imprimir();
+    }
+
+    void registrarApertura() {
+        const Fecha f = leerFecha(h_, IDC_K_FECHA);
+        const auto monto = leerMonto(h_, IDC_K_APERTURA);
+        if (!monto || *monto < 0) {
+            mostrarAviso(h_, "Escriba el dinero con que abre la caja.");
+            enfocar(h_, IDC_K_APERTURA);
+            return;
+        }
+        const Centavos dif = *monto - resumen_.saldoAnterior;
+        if (dif != 0 && !confirmar(h_, "Lo que escribió (" + formatoLempiras(*monto) + ") no coincide con lo que quedó en el "
+                                       "cierre anterior (" + formatoLempiras(resumen_.saldoAnterior) + "). Diferencia: " +
+                                       formatoLempiras(dif) + ".\n\n¿Registrar la apertura de todas formas?"))
+            return;
+        if (intentar(h_, [&] { repo().registrarApertura(f, *monto); })) cargar(false);
     }
 
     void reabrir() {

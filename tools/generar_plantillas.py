@@ -167,7 +167,7 @@ def factura():
     h.etiqueta("D8", "Teléfono:", alinear="right")
     h.campo("TELEFONO", "E8", combinar="E8:F8", borde=True)
 
-    h.encabezados_tabla(10, "A", ["Tipo de café", "Libras", "Quintales", "Galones", "Precio por libra", "Subtotal"])
+    h.encabezados_tabla(10, "A", ["Tipo de café", "Peso neto (lb)", "Quintales", "Galones", "Precio por libra", "Subtotal"])
     formatos = [None, FMT_PESO, FMT_PESO, FMT_PESO, FMT_PRECIO, FMT_L]
     for fila in range(11, 21):
         for i, fmt in enumerate(formatos):
@@ -188,6 +188,13 @@ def factura():
         ws[f"{col}21"].fill = PatternFill("solid", fgColor=CREMA)
         ws[f"{col}21"].border = BORDE
 
+    # Peso bruto, sacos y tara (el pago es sobre el peso neto = bruto - tara).
+    h.etiqueta("A22", "Peso bruto (lb):", alinear="right")
+    h.campo("TOTAL_BRUTO", "B22", formato=FMT_PESO)
+    h.etiqueta("C22", "Sacos:", alinear="right")
+    h.campo("TOTAL_SACOS", "D22", formato="#,##0")
+    h.etiqueta("E22", "Tara (lb):", alinear="right")
+    h.campo("TOTAL_TARA", "F22", formato=FMT_PESO)
     h.etiqueta("D23", "Pagado en efectivo:", combinar="D23:E23", alinear="right")
     h.campo("PAGADO", "F23", formato=FMT_L)
     h.etiqueta("D24", "Saldo pendiente:", combinar="D24:E24", alinear="right")
@@ -217,16 +224,17 @@ def factura():
 def cierre_caja():
     wb, h = nuevo("Caja")
     ws = h.ws
-    h.anchos({"A": 8, "B": 9, "C": 17, "D": 40, "E": 16, "F": 15, "G": 15})
-    h.encabezado_empresa("G", "CIERRE DE CAJA DIARIO")
+    h.anchos({"A": 8, "B": 9, "C": 11, "D": 15, "E": 36, "F": 16, "G": 15, "H": 15})
+    h.encabezado_empresa("H", "CIERRE DE CAJA DIARIO")
     ws.merge_cells("A4:D4")
-    h.etiqueta("E4", "Fecha:", alinear="right")
-    h.campo("FECHA", "F4", formato=FMT_FECHA, negrita=True, combinar="F4:G4", alinear="center")
-    h.etiqueta("E5", "Estado:", alinear="right")
-    h.campo("ESTADO", "F5", combinar="F5:G5", alinear="center")
+    h.etiqueta("F4", "Fecha:", alinear="right")
+    h.campo("FECHA", "G4", formato=FMT_FECHA, negrita=True, combinar="G4:H4", alinear="center")
+    h.etiqueta("F5", "Estado:", alinear="right")
+    h.campo("ESTADO", "G5", combinar="G5:H5", alinear="center")
 
     filas = [
-        ("Restante del día anterior (saldo inicial)", "SALDO_INICIAL", False),
+        ("Quedó del cierre anterior", "ANTERIOR", False),
+        ("Dinero de apertura (saldo inicial)", "SALDO_INICIAL", True),
         ("Más: entradas del día", "INGRESOS", False),
         ("Menos: salidas del día", "EGRESOS", False),
         ("Debe haber en caja", "ESPERADO", True),
@@ -235,18 +243,31 @@ def cierre_caja():
     ]
     for i, (texto, nombre, negrita) in enumerate(filas):
         fila = 7 + i
-        h.texto(f"A{fila}", texto, negrita=negrita, combinar=f"A{fila}:C{fila}", fondo=CREMA)
-        h.campo(nombre, f"D{fila}", formato=FMT_L, negrita=negrita, alinear="right")
-        for col in "ABCD":
+        h.texto(f"A{fila}", texto, negrita=negrita, combinar=f"A{fila}:D{fila}", fondo=CREMA)
+        h.campo(nombre, f"E{fila}", formato=FMT_L, negrita=negrita, alinear="right")
+        for col in "ABCDE":
             ws[f"{col}{fila}"].border = BORDE
-    h.etiqueta("E7", "Notas:")
-    h.campo("NOTAS", "E8", combinar="E8:G12", ajustar=True)
-    ws["E8"].alignment = Alignment(wrap_text=True, vertical="top")
+    h.etiqueta("F7", "Notas:")
+    h.campo("NOTAS", "F8", combinar="F8:H13", ajustar=True)
+    ws["F8"].alignment = Alignment(wrap_text=True, vertical="top")
 
-    h.texto("A14", "MOVIMIENTOS DEL DÍA", negrita=True, tam=12, color=CAFE)
-    h.encabezados_tabla(15, "A", ["Hora", "Tipo", "Origen", "Concepto", "Referencia", "Entrada", "Salida"])
-    h.nombre("MOVIMIENTOS", "A16")
-    h.pagina(titulos="15:15")
+    # Entradas y salidas por cuenta.
+    h.texto("A15", "POR CUENTA", negrita=True, tam=12, color=CAFE)
+    h.encabezados_tabla(16, "A", ["Cuenta", "", "", "", "Entradas"])
+    h.texto("F16", "Salidas", negrita=True, color="FFFFFF", fondo=CAFE, alinear="center").border = BORDE
+    ws.merge_cells("A16:D16")
+    for i, (texto, clave) in enumerate([("Café uva", "UVA"), ("Café pergamino", "PERG"), ("General (otros)", "GEN")]):
+        fila = 17 + i
+        h.texto(f"A{fila}", texto, combinar=f"A{fila}:D{fila}", fondo=CREMA)
+        h.campo(f"ENT_{clave}", f"E{fila}", formato=FMT_L, alinear="right")
+        h.campo(f"SAL_{clave}", f"F{fila}", formato=FMT_L, alinear="right")
+        for col in "ABCDEF":
+            ws[f"{col}{fila}"].border = BORDE
+
+    h.texto("A21", "MOVIMIENTOS DEL DÍA", negrita=True, tam=12, color=CAFE)
+    h.encabezados_tabla(22, "A", ["Hora", "Tipo", "Cuenta", "Origen", "Concepto", "Referencia", "Entrada", "Salida"])
+    h.nombre("MOVIMIENTOS", "A23")
+    h.pagina(titulos="22:22")
     return wb
 
 
@@ -291,6 +312,7 @@ def reporte_deudas():
     h.anchos({"A": 7, "B": 28, "C": 17, "D": 15, "E": 13, "F": 34, "G": 11, "H": 11, "I": 14, "J": 14, "K": 20})
     h.encabezado_empresa("K", "DEUDAS PENDIENTES")
     ws.merge_cells("A4:F4")
+    h.campo("CUENTA", "A5", color=CAFE, combinar="A5:F5")
     h.etiqueta("I4", "Al:", alinear="right")
     h.campo("FECHA", "J4", formato=FMT_FECHA, combinar="J4:K4", alinear="center")
     h.texto("A6", "El beneficio debe (por pagar):", combinar="A6:C6", fondo=CREMA)
@@ -314,6 +336,7 @@ def reporte_compras():
     h.anchos({"A": 12, "B": 11, "C": 28, "D": 17, "E": 17, "F": 12, "G": 12, "H": 15, "I": 12, "J": 15})
     h.encabezado_empresa("J", "REPORTE DE COMPRAS DE CAFÉ")
     ws.merge_cells("A4:E4")
+    h.campo("CUENTA", "A5", color=CAFE, combinar="A5:E5")
     h.etiqueta("F4", "Del:", alinear="right")
     h.campo("DESDE", "G4", formato=FMT_FECHA, alinear="center")
     h.etiqueta("H4", "al:", alinear="right")

@@ -19,6 +19,7 @@
 
 #include "win/Actualizacion.h"
 #include "win/Avisos.h"
+#include "win/Dialogos.h"
 #include "win/Impresion.h"
 #include "win/Instalacion.h"
 #include "win/Nube.h"
@@ -725,6 +726,15 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (lp == 1) intentar(h, [&] { despuesDeInstalar(h); });
             if (lp == 2) mostrarNovedades(h);
             App::instancia().mostrarRecordatorio(h, wp != 0);
+            // Apertura de caja del día (si todavía no se registró y la caja está abierta).
+            if (!Nube::instancia().soloConsulta()) {
+                bool pedir = false;
+                intentar(h, [&] {
+                    const ResumenCaja r = repo().resumenCaja(Fecha::hoy());
+                    pedir = !r.apertura && !r.cierre && !r.bloqueada;
+                });
+                if (pedir) dialogoApertura(h);
+            }
             if (g.actual >= 0) mostrarPagina(g.actual);  // refresca por si cambió algo
             if (VERSION_PROGRAMA > 0) buscarActualizacion(h, false);
             return 0;

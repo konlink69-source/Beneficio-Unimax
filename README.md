@@ -24,15 +24,16 @@ Este año o Elegir fechas).
 
 | Sección | Para qué sirve |
 |---|---|
-| **Ingreso** | Al abrir, el programa pide **usuario y contraseña** (ver la sección 3). |
+| **Ingreso** | Al abrir se ven los **usuarios registrados como tarjetas**: se hace clic en el suyo y se escribe la contraseña (ver la sección 3). |
+| **Apertura de caja** | Al empezar el día el programa pide el **dinero con que abre la caja** y lo compara con lo que quedó en el cierre anterior (avisa si no coincide). |
 | **Inicio** | Panel con el resumen: café **uva** y **pergamino** comprado hoy (libras, quintales, lempiras, mes y cosecha), **dinero en caja** (en rojo si está bajo el mínimo), **deudas** (lo que nos deben y lo que debemos), gráfico de **compras por mes** de la cosecha, anillo con el reparto **por tipo de café**, **deudas que vencen pronto**, **café en bodega** (compras menos ventas, por tipo) y **mejores productores del mes**. Al hacer clic en una tarjeta se abre la sección correspondiente. |
-| **Comprobante de compra** | Se escribe el DNI del productor (si ya existe, aparece su nombre; si no, se registra al guardar). Se agregan líneas de café pesado: tipo, peso en **libras o quintales**, **galones** (como dato) y precio por libra. El programa calcula los subtotales, el total, lo **pagado en efectivo** y el **saldo** que queda debiendo el beneficio, con una fecha de pago opcional. En el campo DNI también se puede escribir el **nombre** y presionar Enter para buscarlo. **Guardar e imprimir** manda el comprobante directo a la impresora; **Guardar** lo muestra dentro del programa. |
+| **Comprobante de compra** | Se escribe el DNI del productor (si ya existe, aparece su nombre; si no, se registra al guardar). Se agregan líneas de café pesado: tipo, **peso bruto** (libras o quintales), **sacos**, **tara** (sacos × peso del saco, 1 lb por defecto, se puede corregir), **galones** (como dato) y precio por libra. Se paga el **peso neto** = bruto − tara. El programa calcula los subtotales, el total, lo **pagado en efectivo** y el **saldo** que queda debiendo el beneficio, con una fecha de pago opcional. En el campo DNI también se puede escribir el **nombre** y presionar Enter para buscarlo. **Guardar e imprimir** manda el comprobante directo a la impresora; **Guardar** lo muestra dentro del programa. |
 | **Informe del día** | Botón en *Comprobante de compra* (y en *Reportes* y el menú *Ver*): libras y quintales de **uva**, **pergamino húmedo** y **pergamino seco** por separado, del día, del mes y de la cosecha (desde el 1 de octubre). Se ve dentro del programa y se imprime. El **reporte general** (Excel) tiene una fila por día de la cosecha y se vuelve a crear con los datos al día. |
 | **Facturas** | Una **carpeta por cliente** con todos sus comprobantes. Doble clic para **verlo dentro del programa** (sin Excel), imprimirlo, abrir su PDF o **anular** (devuelve el pago a la caja y anula el saldo pendiente). |
 | **Clientes** | Productores y compradores: nombre, DNI/RTN, teléfono, dirección. Muestra cuánto les debe el beneficio y cuánto le deben. Genera el **estado de cuenta** en Excel. |
 | **Precio del día** | Precio por libra de cada tipo de café para cada fecha. Se puede escribir por libra o por quintal (el otro se calcula solo). Se pone solo en los comprobantes del día y se puede cambiar en un comprobante en particular. |
-| **Deudas** | Lo que **el beneficio debe** (saldos de comprobantes, dinero recibido) y lo que **le deben al beneficio** (préstamos, adelantos, saldos de ventas). Registra abonos, muestra vencidas en rojo y permite anular. |
-| **Caja** | **Restante del día anterior** + entradas − salidas = **debe haber en caja**. Se escribe el **dinero contado** y se **cierra la caja**; lo contado pasa a ser el saldo inicial del día siguiente. Todas las compras, abonos, préstamos y ventas se anotan solos en la caja. |
+| **Deudas** | Cuentas **aparte de uva y de pergamino** (el saldo de una factura va a su cuenta; en préstamos se elige). Lo que **el beneficio debe** (saldos de comprobantes, dinero recibido) y lo que **le deben al beneficio** (préstamos, adelantos, saldos de ventas). Registra abonos, muestra vencidas en rojo y permite anular. |
+| **Caja** | **Apertura** (dinero con que abre, comparado con el cierre anterior) + entradas − salidas = **debe haber en caja**. Muestra las entradas y salidas de la cuenta de **uva**, de **pergamino** y otras. Se escribe el **dinero contado** y se **cierra la caja**; lo contado pasa a ser el saldo inicial del día siguiente. Todas las compras, abonos, préstamos y ventas se anotan solos en la caja. |
 | **Ventas** | Venta de café a exportadoras u otros compradores (con cobro total o parcial). |
 | **Reportes** | Compras del período, ventas del período, caja por día, cierre de un día, deudas pendientes y estado de cuenta de un cliente (en Excel), informe del día y **café en bodega** (en pantalla e imprimible). |
 | **Configuración** | Datos de la empresa para los comprobantes, saldo inicial de caja, numeración, recordatorio diario, respaldo de la base de datos. |
@@ -73,11 +74,16 @@ Estas reglas salen de sus respuestas. Si alguna no es correcta, se puede cambiar
 - **País:** Honduras. Moneda: Lempiras (L).
 - **DNI:** 13 dígitos (`0801-1990-12345`). El programa revisa el formato: departamento 01–18 y año válido. También acepta **RTN de 14 dígitos** para empresas como las exportadoras.
 - **Peso:** el pago **siempre se calcula por libra**. Si se escribe en quintales, se convierte (**1 quintal = 100 libras**). Los **galones** se guardan solo como dato de referencia, porque primero se pesa y luego se calcula el precio.
-- **Sin descuentos** de peso (ni tara ni humedad): se paga el peso de la báscula.
+- **Tara:** a cada línea se le resta el peso de los sacos (sacos × peso de un saco; 1 lb por defecto, se cambia en
+  *Configuración*). Se puede escribir la tara a mano. Se paga el **peso neto** (bruto − tara).
+- **Descuento por humedad** (oreado / mojado): todavía no se aplica; queda pendiente para una próxima versión.
+- **Cuentas aparte:** uva y pergamino tienen facturas con numeración propia (U- y P-), deudas aparte y se
+  reportan por separado (reportes de compras y deudas por cuenta; el cierre de caja muestra cada cuenta).
 - **Precio del día:** uno por tipo de café; se puede cambiar en un comprobante en particular.
 - **Comprobante interno**, con número correlativo propio. No es una factura fiscal del SAR.
 - **Deudas:** el beneficio le debe al productor (saldo que no se pagó en la compra) y el productor le debe al beneficio (préstamo o adelanto). Las deudas **no se descuentan solas** de una compra: si un productor paga con café, se registra la compra y luego un abono a su deuda.
-- **Caja:** registra compras, ventas, abonos y préstamos. También permite **entradas o salidas manuales** para casos como el fondo inicial, un retiro del dueño o un gasto.
+- **Caja:** cada día se registra la **apertura** (dinero con que abre; se compara con el cierre anterior) y al final
+  el **dinero contado** (se compara con lo que debe haber). Registra compras, ventas, abonos y préstamos. También permite **entradas o salidas manuales** para casos como el fondo inicial, un retiro del dueño o un gasto.
 - Un día con **caja cerrada** queda bloqueado. Para corregirlo, se reabre (solo el último cierre). Las anulaciones se registran en la caja **del día en que se anula**.
 
 ---
@@ -358,7 +364,7 @@ src/db/     ODBC (Access en Windows, SQLite en las pruebas), creación de tablas
             (todas las operaciones del negocio, con transacciones).
 src/win/    Interfaz Win32: ventana con pestañas, diálogos (app.rc), Excel por COM, avisos,
             Google Drive (WinHTTP + OAuth con PKCE), sincronización (Nube) y actualizaciones.
-tests/      Pruebas automáticas (481 comprobaciones).
+tests/      Pruebas automáticas (515 comprobaciones).
 plantillas/ Plantillas de Excel.
 tools/      Generadores del logo y de las plantillas, verificación de plantillas.
 logo/       Logo en SVG y PNG.

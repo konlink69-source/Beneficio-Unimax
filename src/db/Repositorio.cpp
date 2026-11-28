@@ -14,7 +14,7 @@ namespace {
 
 const char* const SELECT_DEUDA =
     "SELECT d.Id, d.ClienteId, c.Nombre, c.DNI, d.Tipo, d.Origen, d.FacturaId, d.VentaId, d.Fecha, "
-    "d.Vencimiento, d.Monto, d.Saldo, d.Concepto, d.AfectoCaja, d.Anulada "
+    "d.Vencimiento, d.Monto, d.Saldo, d.Concepto, d.AfectoCaja, d.Anulada, d.Categoria "
     "FROM Deudas AS d INNER JOIN Clientes AS c ON d.ClienteId = c.Id";
 
 Deuda leerDeuda(const Sentencia& s) {
@@ -34,6 +34,7 @@ Deuda leerDeuda(const Sentencia& s) {
     d.concepto = s.texto(13);
     d.afectoCaja = s.entero(14) != 0;
     d.anulada = s.entero(15) != 0;
+    d.categoria = s.entero(16) == CATEGORIA_UVA ? CATEGORIA_UVA : CATEGORIA_PERGAMINO;
     return d;
 }
 
@@ -402,14 +403,16 @@ long Repositorio::registrarFactura(Factura& f) {
     f.usuario = usuario_;
     for (const auto& l : f.lineas) {
         c_.preparar(
-              "INSERT INTO FacturaDetalle (FacturaId, TipoCafeId, Libras, Galones, PrecioLibra, Subtotal) "
-              "VALUES (?, ?, ?, ?, ?, ?)")
+              "INSERT INTO FacturaDetalle (FacturaId, TipoCafeId, Libras, Galones, PrecioLibra, Subtotal, Sacos, Tara) "
+              "VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
             .pEntero(f.id)
             .pEntero(l.tipoCafe)
             .pDecimal(l.libras)
             .pDecimal(l.galones)
             .pDecimal(l.precioLibra)
             .pDinero(l.subtotal)
+            .pEntero(l.sacos)
+            .pDecimal(l.tara)
             .ejecutar();
     }
     const std::string ref = "Comprobante " + f.numeroTexto();
@@ -424,10 +427,11 @@ long Repositorio::registrarFactura(Factura& f) {
         d.monto = f.saldo;
         d.saldo = f.saldo;
         d.concepto = "Saldo pendiente del comprobante de compra " + f.numeroTexto();
+        d.categoria = f.categoria;
         insertarDeuda(d);
     }
     if (f.pagado > 0)
-        insertarMovimiento(f.fecha, TipoMovimiento::Egreso, "COMPRA", "Pago de café a " + cliente->nombre, ref, f.pagado);
+        insertarMovimiento(f.categoria, f.fecha, TipoMovimiento::Egreso, "COMPRA", "Pago de café a " + cliente->nombre, ref, f.pagado);
     tx.confirmar();
     return f.id;
 }
@@ -438,7 +442,8 @@ std::optional<Factura> Repositorio::facturaPorId(long id) {
     if (!s.siguiente()) return std::nullopt;
     Factura f = leerFactura(s);
     auto l = c_.preparar(
-        "SELECT TipoCafeId, Libras, Galones, PrecioLibra, Subtotal FROM FacturaDetalle WHERE FacturaId = ? ORDER BY Id");
+        "SELECT TipoCafeId, Libras, Galones, PrecioLibra, Subtotal, Sacos, Tara FROM FacturaDetalle WHERE FacturaId = ? "
+        "ORDER BY Id");
     l.pEntero(id).ejecutar();
     while (l.siguiente()) {
         LineaFactura lf;
@@ -447,6 +452,8 @@ std::optional<Factura> Repositorio::facturaPorId(long id) {
         lf.galones = l.decimal(3);
         lf.precioLibra = l.decimal(4);
         lf.subtotal = l.dinero(5);
+        lf.sacos = static_cast<int>(l.entero(6));
+        lf.tara = l.decimal(7);
         f.lineas.push_back(lf);
     }
     if (auto d = deudaDeComprobante("FacturaId", id)) f.vencimientoSaldo = d->vencimiento;
@@ -487,7 +494,7 @@ Inventario Repositorio::inventario(const Fecha& hasta) {
 std::vector<FilaCompra> Repositorio::detalleCompras(const Fecha& desde, const Fecha& hasta) {
     auto s = c_.preparar(
         "SELECT f.Numero, f.Fecha, c.Nombre, c.DNI, d.TipoCafeId, d.Libras, d.Galones, d.PrecioLibra, d.Subtotal, "
-        "f.Categoria "
+        "f.Categoria, d.Sacos, d.Tara "
         "FROM (Facturas AS f INNER JOIN Clientes AS c ON f.ClienteId = c.Id) "
         "INNER JOIN FacturaDetalle AS d ON d.FacturaId = f.Id "
         "WHERE f.Anulada = 0 AND f.Fecha >= ? AND f.Fecha <= ? ORDER BY f.Numero, d.Id");
@@ -505,6 +512,8 @@ std::vector<FilaCompra> Repositorio::detalleCompras(const Fecha& desde, const Fe
         fc.linea.precioLibra = s.decimal(8);
         fc.linea.subtotal = s.dinero(9);
         fc.categoria = s.entero(10) == CATEGORIA_UVA ? CATEGORIA_UVA : CATEGORIA_PERGAMINO;
+        fc.linea.sacos = static_cast<int>(s.entero(11));
+        fc.linea.tara = s.decimal(12);
         r.push_back(fc);
     }
     return r;
@@ -531,7 +540,7 @@ void Repositorio::anularFactura(long id, const std::string& motivo, const Fecha&
     if (d && !d->anulada) c_.preparar("UPDATE Deudas SET Anulada = 1 WHERE Id = ?").pEntero(d->id).ejecutar();
     const std::string ref = "Comprobante " + f->numeroTexto();
     if (f->pagado > 0)
-        insertarMovimiento(hoy, TipoMovimiento::Ingreso, "ANULACION",
+        insertarMovimiento(f->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION",
                            "Anulación del comprobante " + f->numeroTexto() + " (devolución del pago)", ref,
                            f->pagado);
     tx.confirmar();
@@ -596,10 +605,11 @@ long Repositorio::registrarVenta(Venta& v) {
         d.monto = v.saldo;
         d.saldo = v.saldo;
         d.concepto = "Saldo pendiente de la venta #" + std::to_string(v.numero);
+        d.categoria = categoriaDe(v.tipoCafe);
         insertarDeuda(d);
     }
     if (v.recibido > 0)
-        insertarMovimiento(v.fecha, TipoMovimiento::Ingreso, "VENTA", "Venta de café a " + cliente->nombre,
+        insertarMovimiento(categoriaDe(v.tipoCafe), v.fecha, TipoMovimiento::Ingreso, "VENTA", "Venta de café a " + cliente->nombre,
                            "Venta #" + std::to_string(v.numero), v.recibido);
     tx.confirmar();
     return v.id;
@@ -635,7 +645,7 @@ void Repositorio::anularVenta(long id, const std::string& motivo, const Fecha& h
         .ejecutar();
     if (d && !d->anulada) c_.preparar("UPDATE Deudas SET Anulada = 1 WHERE Id = ?").pEntero(d->id).ejecutar();
     if (v.recibido > 0)
-        insertarMovimiento(hoy, TipoMovimiento::Egreso, "ANULACION",
+        insertarMovimiento(categoriaDe(v.tipoCafe), hoy, TipoMovimiento::Egreso, "ANULACION",
                            "Anulación de la venta #" + std::to_string(v.numero) + " (devolución del cobro)",
                            "Venta #" + std::to_string(v.numero), v.recibido);
     tx.confirmar();
@@ -645,7 +655,7 @@ void Repositorio::anularVenta(long id, const std::string& motivo, const Fecha& h
 long Repositorio::insertarDeuda(const Deuda& d) {
     auto s = c_.preparar(
         "INSERT INTO Deudas (ClienteId, Tipo, Origen, FacturaId, VentaId, Fecha, Vencimiento, Monto, Saldo, "
-        "Concepto, AfectoCaja, Anulada, Usuario) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        "Concepto, AfectoCaja, Anulada, Usuario, Categoria) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     s.pEntero(d.clienteId).pEntero(static_cast<long>(d.tipo)).pTexto(d.origen);
     if (d.facturaId) s.pEntero(d.facturaId); else s.pNulo();
     if (d.ventaId) s.pEntero(d.ventaId); else s.pNulo();
@@ -657,6 +667,7 @@ long Repositorio::insertarDeuda(const Deuda& d) {
         .pEntero(d.afectoCaja ? 1 : 0)
         .pEntero(d.anulada ? 1 : 0)
         .pTexto(usuario_)
+        .pEntero(d.categoria == CATEGORIA_UVA ? CATEGORIA_UVA : CATEGORIA_PERGAMINO)
         .ejecutar();
     return ultimoId();
 }
@@ -686,10 +697,10 @@ long Repositorio::registrarDeuda(Deuda& d, bool afectaCaja) {
     const std::string ref = "Deuda #" + std::to_string(d.id);
     if (afectaCaja) {
         if (d.tipo == TipoDeuda::PorCobrar)
-            insertarMovimiento(d.fecha, TipoMovimiento::Egreso, "PRESTAMO",
+            insertarMovimiento(d.categoria, d.fecha, TipoMovimiento::Egreso, "PRESTAMO",
                                d.origen + " a " + cliente->nombre + ": " + d.concepto, ref, d.monto);
         else
-            insertarMovimiento(d.fecha, TipoMovimiento::Ingreso, "PRESTAMO",
+            insertarMovimiento(d.categoria, d.fecha, TipoMovimiento::Ingreso, "PRESTAMO",
                                "Dinero recibido de " + cliente->nombre + ": " + d.concepto, ref, d.monto);
     }
     tx.confirmar();
@@ -701,10 +712,12 @@ std::vector<Deuda> Repositorio::deudas(const FiltroDeudas& filtro) {
     if (filtro.tipo == 1 || filtro.tipo == 2) sql += " AND d.Tipo = ?";
     if (filtro.soloPendientes) sql += " AND d.Anulada = 0 AND d.Saldo > 0";
     if (filtro.clienteId > 0) sql += " AND d.ClienteId = ?";
+    if (filtro.categoria == CATEGORIA_UVA || filtro.categoria == CATEGORIA_PERGAMINO) sql += " AND d.Categoria = ?";
     sql += " ORDER BY d.Fecha, d.Id";
     auto s = c_.preparar(sql);
     if (filtro.tipo == 1 || filtro.tipo == 2) s.pEntero(filtro.tipo);
     if (filtro.clienteId > 0) s.pEntero(filtro.clienteId);
+    if (filtro.categoria == CATEGORIA_UVA || filtro.categoria == CATEGORIA_PERGAMINO) s.pEntero(filtro.categoria);
     s.ejecutar();
     std::vector<Deuda> r;
     while (s.siguiente()) r.push_back(leerDeuda(s));
@@ -767,10 +780,10 @@ long Repositorio::registrarAbono(long deudaId, const Fecha& fecha, Centavos mont
     c_.preparar("UPDATE Deudas SET Saldo = ? WHERE Id = ?").pDinero(d->saldo - monto).pEntero(deudaId).ejecutar();
     const std::string ref = "Deuda #" + std::to_string(deudaId);
     if (d->tipo == TipoDeuda::PorCobrar)
-        insertarMovimiento(fecha, TipoMovimiento::Ingreso, "ABONO", "Abono de " + d->clienteNombre + " a su deuda", ref,
+        insertarMovimiento(d->categoria, fecha, TipoMovimiento::Ingreso, "ABONO", "Abono de " + d->clienteNombre + " a su deuda", ref,
                            monto);
     else
-        insertarMovimiento(fecha, TipoMovimiento::Egreso, "ABONO", "Pago a " + d->clienteNombre + " (deuda del beneficio)",
+        insertarMovimiento(d->categoria, fecha, TipoMovimiento::Egreso, "ABONO", "Pago a " + d->clienteNombre + " (deuda del beneficio)",
                            ref, monto);
     tx.confirmar();
     return abonoId;
@@ -811,10 +824,10 @@ void Repositorio::anularAbono(long abonoId, const Fecha& hoy) {
     c_.preparar("UPDATE Deudas SET Saldo = ? WHERE Id = ?").pDinero(d->saldo + monto).pEntero(deudaId).ejecutar();
     const std::string ref = "Deuda #" + std::to_string(deudaId);
     if (d->tipo == TipoDeuda::PorCobrar)
-        insertarMovimiento(hoy, TipoMovimiento::Egreso, "ANULACION", "Anulación de abono de " + d->clienteNombre, ref,
+        insertarMovimiento(d->categoria, hoy, TipoMovimiento::Egreso, "ANULACION", "Anulación de abono de " + d->clienteNombre, ref,
                            monto);
     else
-        insertarMovimiento(hoy, TipoMovimiento::Ingreso, "ANULACION", "Anulación de pago a " + d->clienteNombre, ref,
+        insertarMovimiento(d->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION", "Anulación de pago a " + d->clienteNombre, ref,
                            monto);
     tx.confirmar();
 }
@@ -837,21 +850,23 @@ void Repositorio::anularDeuda(long deudaId, const Fecha& hoy) {
     const std::string ref = "Deuda #" + std::to_string(deudaId);
     if (d->afectoCaja) {
         if (d->tipo == TipoDeuda::PorCobrar)
-            insertarMovimiento(hoy, TipoMovimiento::Ingreso, "ANULACION",
+            insertarMovimiento(d->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION",
                                "Anulación de préstamo a " + d->clienteNombre + " (devolución)", ref, d->monto);
         else
-            insertarMovimiento(hoy, TipoMovimiento::Egreso, "ANULACION",
+            insertarMovimiento(d->categoria, hoy, TipoMovimiento::Egreso, "ANULACION",
                                "Anulación de dinero recibido de " + d->clienteNombre + " (devolución)", ref, d->monto);
     }
     tx.confirmar();
 }
 
-ResumenDeudas Repositorio::resumenDeudas(long clienteId) {
+ResumenDeudas Repositorio::resumenDeudas(long clienteId, int categoria) {
     std::string sql = "SELECT Tipo, SUM(Saldo), COUNT(*) FROM Deudas WHERE Anulada = 0 AND Saldo > 0";
     if (clienteId > 0) sql += " AND ClienteId = ?";
+    if (categoria == CATEGORIA_UVA || categoria == CATEGORIA_PERGAMINO) sql += " AND Categoria = ?";
     sql += " GROUP BY Tipo";
     auto s = c_.preparar(sql);
     if (clienteId > 0) s.pEntero(clienteId);
+    if (categoria == CATEGORIA_UVA || categoria == CATEGORIA_PERGAMINO) s.pEntero(categoria);
     s.ejecutar();
     ResumenDeudas r;
     while (s.siguiente()) {
@@ -886,11 +901,11 @@ std::map<long, ResumenDeudas> Repositorio::resumenDeudasPorCliente() {
 }
 
 // ================================================================ Caja
-long Repositorio::insertarMovimiento(const Fecha& f, TipoMovimiento t, const std::string& origen,
+long Repositorio::insertarMovimiento(int categoria, const Fecha& f, TipoMovimiento t, const std::string& origen,
                                      const std::string& concepto, const std::string& referencia, Centavos monto) {
     c_.preparar(
-          "INSERT INTO MovimientosCaja (Fecha, Hora, Tipo, Origen, Concepto, Referencia, Monto, Usuario) "
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+          "INSERT INTO MovimientosCaja (Fecha, Hora, Tipo, Origen, Concepto, Referencia, Monto, Usuario, Categoria) "
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .pFecha(f)
         .pTexto(horaActual())
         .pEntero(static_cast<long>(t))
@@ -899,6 +914,7 @@ long Repositorio::insertarMovimiento(const Fecha& f, TipoMovimiento t, const std
         .pTexto(referencia)
         .pDinero(monto)
         .pTexto(usuario_)
+        .pEntero(categoria)
         .ejecutar();
     return ultimoId();
 }
@@ -957,7 +973,7 @@ Centavos Repositorio::saldoInicial(const Fecha& f) {
 
 std::vector<MovimientoCaja> Repositorio::movimientos(const Fecha& f) {
     auto s = c_.preparar(
-        "SELECT Id, Fecha, Hora, Tipo, Origen, Concepto, Referencia, Monto, Usuario FROM MovimientosCaja "
+        "SELECT Id, Fecha, Hora, Tipo, Origen, Concepto, Referencia, Monto, Usuario, Categoria FROM MovimientosCaja "
         "WHERE Fecha = ? ORDER BY Hora, Id");
     s.pFecha(f).ejecutar();
     std::vector<MovimientoCaja> r;
@@ -972,15 +988,53 @@ std::vector<MovimientoCaja> Repositorio::movimientos(const Fecha& f) {
         m.referencia = s.texto(7);
         m.monto = s.dinero(8);
         m.usuario = s.texto(9);
+        m.categoria = static_cast<int>(s.entero(10));
         r.push_back(m);
     }
     return r;
 }
 
+void Repositorio::registrarApertura(const Fecha& f, Centavos monto) {
+    if (!f.valida()) throw ErrorNegocio("La fecha no es válida.");
+    if (monto < 0) throw ErrorNegocio("El dinero de apertura no puede ser negativo.");
+    exigirCajaAbierta(f, "registrar la apertura");
+    const Centavos anterior = saldoInicial(f);
+    db::Transaccion tx(c_);
+    c_.preparar("DELETE FROM AperturasCaja WHERE Fecha = ?").pFecha(f).ejecutar();
+    c_.preparar("INSERT INTO AperturasCaja (Fecha, Hora, Monto, SaldoAnterior, Usuario) VALUES (?, ?, ?, ?, ?)")
+        .pFecha(f)
+        .pTexto(horaActual())
+        .pDinero(monto)
+        .pDinero(anterior)
+        .pTexto(usuario_)
+        .ejecutar();
+    tx.confirmar();
+}
+
+std::optional<Centavos> Repositorio::apertura(const Fecha& f) {
+    auto s = c_.preparar("SELECT Monto FROM AperturasCaja WHERE Fecha = ?");
+    s.pFecha(f).ejecutar();
+    if (!s.siguiente()) return std::nullopt;
+    return s.dinero(1);
+}
+
 ResumenCaja Repositorio::resumenCaja(const Fecha& f) {
     ResumenCaja r;
     r.fecha = f;
-    r.saldoInicial = saldoInicial(f);
+    r.saldoAnterior = saldoInicial(f);
+    r.apertura = apertura(f);
+    // Si la cajera registró la apertura, el día empieza con ese dinero.
+    r.saldoInicial = r.apertura ? *r.apertura : r.saldoAnterior;
+    {
+        auto s = c_.preparar("SELECT Categoria, Tipo, SUM(Monto) FROM MovimientosCaja WHERE Fecha = ? GROUP BY Categoria, Tipo");
+        s.pFecha(f).ejecutar();
+        while (s.siguiente()) {
+            const long cat = s.entero(1);
+            const int i = (cat == CATEGORIA_UVA || cat == CATEGORIA_PERGAMINO) ? static_cast<int>(cat) : 0;
+            if (s.entero(2) == static_cast<long>(TipoMovimiento::Ingreso)) r.ingresosCuenta[i] += s.dinero(3);
+            else r.egresosCuenta[i] += s.dinero(3);
+        }
+    }
     const auto sumas = sumarMovimientos("Fecha = ?", {f});
     r.ingresos = sumas.first;
     r.egresos = sumas.second;
@@ -1042,7 +1096,7 @@ long Repositorio::registrarMovimientoManual(const Fecha& f, TipoMovimiento tipo,
     if (monto <= 0) throw ErrorNegocio("El monto debe ser mayor que cero.");
     if (recortar(concepto).empty()) throw ErrorNegocio("Escriba el concepto del movimiento.");
     exigirCajaAbierta(f, "registrar el movimiento");
-    return insertarMovimiento(f, tipo, "MANUAL", recortar(concepto), "", monto);
+    return insertarMovimiento(0, f, tipo, "MANUAL", recortar(concepto), "", monto);
 }
 
 void Repositorio::eliminarMovimientoManual(long id) {

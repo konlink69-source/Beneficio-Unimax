@@ -93,11 +93,10 @@ void Lienzo::imagen(double x, double y, double ancho, double alto, const std::st
 
 // ================================================================ Comprobante de compra
 std::vector<DisenoDocumento> disenosComprobante() {
-    return {{1, "Noviembre 2026 (actual)"}};
+    return {{2, "Con sacos, tara y peso neto (actual)"}, {1, "Noviembre 2026 (sin tara)"}};
 }
 
 Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, int marcaAgua, int diseno) {
-    (void)diseno;  // por ahora hay un solo diseño; los siguientes se agregan sin borrar este
     Lienzo l;
     const double izq = 50, der = 800;
 
@@ -149,50 +148,107 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
     l.linea(535, y + 22, der, y + 22, GRIS_CLARO);
 
     // Tabla de café pesado.
-    const double col[] = {izq, 240, 340, 430, 520, 650, der};
-    const char* const titulos[] = {"Tipo de café", "Libras", "Quintales", "Galones", "Precio por libra", "Subtotal"};
-    y = 418;
-    const double altoEnc = 30, altoFila = 26;
-    l.rectangulo(izq, y, der - izq, altoEnc, CAFE);
-    for (int i = 0; i < 6; ++i) l.texto(col[i], y + 6, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
-    double fila = y + altoEnc;
-    const int filas = std::max<int>(6, static_cast<int>(f.lineas.size()));
-    double libras = 0, galones = 0;
-    for (int i = 0; i < filas; ++i) {
-        const double yf = fila + i * altoFila;
-        if (i < static_cast<int>(f.lineas.size())) {
-            const LineaFactura& ln = f.lineas[static_cast<size_t>(i)];
-            libras += ln.libras;
-            galones += ln.galones;
-            l.texto(col[0] + 8, yf + 5, col[1] - col[0] - 10, nombreTipoCafe(ln.tipoCafe), 10);
-            l.texto(col[1], yf + 5, col[2] - col[1] - 8, formatoDecimal(ln.libras, 2), 10, false, NEGRO, ALINEAR_DERECHA);
-            l.texto(col[2], yf + 5, col[3] - col[2] - 8, formatoDecimal(ln.quintales(), 2), 10, false, NEGRO,
-                    ALINEAR_DERECHA);
-            if (ln.galones > 0)
-                l.texto(col[3], yf + 5, col[4] - col[3] - 8, formatoDecimal(ln.galones, 2), 10, false, NEGRO,
-                        ALINEAR_DERECHA);
-            l.texto(col[4], yf + 5, col[5] - col[4] - 8, "L " + precio(ln.precioLibra), 10, false, NEGRO,
-                    ALINEAR_DERECHA);
-            l.texto(col[5], yf + 5, col[6] - col[5] - 8, formatoLempiras(ln.subtotal), 10, false, NEGRO,
-                    ALINEAR_DERECHA);
+    double finTabla = 0;
+    if (diseno >= 2) {
+        // Diseño 2: sacos, peso bruto, tara y peso neto (el pago es sobre el peso neto).
+        const double col[] = {izq, 178, 222, 304, 364, 448, 516, 576, 662, der};
+        const char* const titulos[] = {"Tipo de café", "Sacos", "Peso bruto", "Tara",     "Peso neto",
+                                       "Quintales",    "Galones", "Precio/lb", "Subtotal"};
+        y = 418;
+        const double altoEnc = 30, altoFila = 26;
+        l.rectangulo(izq, y, der - izq, altoEnc, CAFE);
+        for (int i = 0; i < 9; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9, true, BLANCO, ALINEAR_CENTRO);
+        const double fila = y + altoEnc;
+        const int filas = std::max<int>(6, static_cast<int>(f.lineas.size()));
+        double neto = 0, tara = 0, galones = 0;
+        int sacos = 0;
+        auto derecha = [&](int c, double yy, const std::string& t, double tam, bool negrita) {
+            l.texto(col[c], yy, col[c + 1] - col[c] - 6, t, tam, negrita, NEGRO, ALINEAR_DERECHA);
+        };
+        for (int i = 0; i < filas; ++i) {
+            const double yf = fila + i * altoFila;
+            if (i < static_cast<int>(f.lineas.size())) {
+                const LineaFactura& ln = f.lineas[static_cast<size_t>(i)];
+                neto += ln.libras;
+                tara += ln.tara;
+                galones += ln.galones;
+                sacos += ln.sacos;
+                l.texto(col[0] + 6, yf + 6, col[1] - col[0] - 8, nombreTipoCafe(ln.tipoCafe), 9.5);
+                if (ln.sacos > 0) derecha(1, yf + 6, std::to_string(ln.sacos), 9.5, false);
+                derecha(2, yf + 6, formatoDecimal(ln.bruto(), 2), 9.5, false);
+                derecha(3, yf + 6, ln.tara > 0 ? formatoDecimal(ln.tara, 2) : "0.00", 9.5, false);
+                derecha(4, yf + 6, formatoDecimal(ln.libras, 2), 9.5, true);
+                derecha(5, yf + 6, formatoDecimal(ln.quintales(), 2), 9.5, false);
+                if (ln.galones > 0) derecha(6, yf + 6, formatoDecimal(ln.galones, 2), 9.5, false);
+                derecha(7, yf + 6, "L " + precio(ln.precioLibra), 9.5, false);
+                derecha(8, yf + 6, formatoLempiras(ln.subtotal), 9.5, false);
+            }
+            l.linea(izq, yf + altoFila, der, yf + altoFila, GRIS_CLARO);
         }
-        l.linea(izq, yf + altoFila, der, yf + altoFila, GRIS_CLARO);
+        const double finFilas = fila + filas * altoFila;
+        l.rectangulo(izq, finFilas, der - izq, 30, CREMA);
+        l.texto(col[0] + 6, finFilas + 8, col[1] - col[0] - 8, "TOTALES", 9.5, true, NEGRO);
+        if (sacos > 0) derecha(1, finFilas + 8, std::to_string(sacos), 9.5, true);
+        derecha(2, finFilas + 8, formatoDecimal(neto + tara, 2), 9.5, true);
+        derecha(3, finFilas + 8, formatoDecimal(tara, 2), 9.5, true);
+        derecha(4, finFilas + 8, formatoDecimal(neto, 2), 9.5, true);
+        derecha(5, finFilas + 8, formatoDecimal(aQuintales(neto), 2), 9.5, true);
+        if (galones > 0) derecha(6, finFilas + 8, formatoDecimal(galones, 2), 9.5, true);
+        l.texto(col[7], finFilas + 8, col[8] - col[7] - 6, "TOTAL:", 10, true, CAFE, ALINEAR_DERECHA);
+        l.texto(col[8], finFilas + 6, col[9] - col[8] - 6, formatoLempiras(f.total), 11.5, true, NEGRO, ALINEAR_DERECHA);
+        finTabla = finFilas + 30;
+        l.rectangulo(izq, y, der - izq, finTabla - y, SIN_COLOR, GRIS, 1.2);
+        for (int i = 1; i < 9; ++i) l.linea(col[i], y, col[i], finTabla, GRIS_CLARO);
+        l.texto(izq, finTabla + 4, der - izq, "Peso en libras. Peso neto = peso bruto - tara (sacos). Se paga el peso neto.",
+                8.5, false, GRIS, ALINEAR_DERECHA);
+        finTabla += 12;
+    } else {
+        const double col[] = {izq, 240, 340, 430, 520, 650, der};
+        const char* const titulos[] = {"Tipo de café", "Libras", "Quintales", "Galones", "Precio por libra", "Subtotal"};
+        y = 418;
+        const double altoEnc = 30, altoFila = 26;
+        l.rectangulo(izq, y, der - izq, altoEnc, CAFE);
+        for (int i = 0; i < 6; ++i) l.texto(col[i], y + 6, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
+        double fila = y + altoEnc;
+        const int filas = std::max<int>(6, static_cast<int>(f.lineas.size()));
+        double libras = 0, galones = 0;
+        for (int i = 0; i < filas; ++i) {
+            const double yf = fila + i * altoFila;
+            if (i < static_cast<int>(f.lineas.size())) {
+                const LineaFactura& ln = f.lineas[static_cast<size_t>(i)];
+                libras += ln.libras;
+                galones += ln.galones;
+                l.texto(col[0] + 8, yf + 5, col[1] - col[0] - 10, nombreTipoCafe(ln.tipoCafe), 10);
+                l.texto(col[1], yf + 5, col[2] - col[1] - 8, formatoDecimal(ln.libras, 2), 10, false, NEGRO, ALINEAR_DERECHA);
+                l.texto(col[2], yf + 5, col[3] - col[2] - 8, formatoDecimal(ln.quintales(), 2), 10, false, NEGRO,
+                        ALINEAR_DERECHA);
+                if (ln.galones > 0)
+                    l.texto(col[3], yf + 5, col[4] - col[3] - 8, formatoDecimal(ln.galones, 2), 10, false, NEGRO,
+                            ALINEAR_DERECHA);
+                l.texto(col[4], yf + 5, col[5] - col[4] - 8, "L " + precio(ln.precioLibra), 10, false, NEGRO,
+                        ALINEAR_DERECHA);
+                l.texto(col[5], yf + 5, col[6] - col[5] - 8, formatoLempiras(ln.subtotal), 10, false, NEGRO,
+                        ALINEAR_DERECHA);
+            }
+            l.linea(izq, yf + altoFila, der, yf + altoFila, GRIS_CLARO);
+        }
+        const double finFilas = fila + filas * altoFila;
+        // Fila de totales.
+        l.rectangulo(izq, finFilas, der - izq, 30, CREMA);
+        l.texto(col[0], finFilas + 7, col[1] - col[0] - 8, "TOTALES", 10, true, NEGRO, ALINEAR_DERECHA);
+        l.texto(col[1], finFilas + 7, col[2] - col[1] - 8, formatoDecimal(libras, 2), 10, true, NEGRO, ALINEAR_DERECHA);
+        l.texto(col[2], finFilas + 7, col[3] - col[2] - 8, formatoDecimal(aQuintales(libras), 2), 10, true, NEGRO,
+                ALINEAR_DERECHA);
+        if (galones > 0)
+            l.texto(col[3], finFilas + 7, col[4] - col[3] - 8, formatoDecimal(galones, 2), 10, true, NEGRO, ALINEAR_DERECHA);
+        l.texto(col[4], finFilas + 7, col[5] - col[4] - 8, "TOTAL:", 10.5, true, CAFE, ALINEAR_DERECHA);
+        l.texto(col[5], finFilas + 5, col[6] - col[5] - 8, formatoLempiras(f.total), 12, true, NEGRO, ALINEAR_DERECHA);
+        finTabla = finFilas + 30;
+        // Bordes de la tabla.
+        l.rectangulo(izq, y, der - izq, finTabla - y, SIN_COLOR, GRIS, 1.2);
+        for (int i = 1; i < 6; ++i) l.linea(col[i], y, col[i], finTabla, GRIS_CLARO);
+
     }
-    const double finFilas = fila + filas * altoFila;
-    // Fila de totales.
-    l.rectangulo(izq, finFilas, der - izq, 30, CREMA);
-    l.texto(col[0], finFilas + 7, col[1] - col[0] - 8, "TOTALES", 10, true, NEGRO, ALINEAR_DERECHA);
-    l.texto(col[1], finFilas + 7, col[2] - col[1] - 8, formatoDecimal(libras, 2), 10, true, NEGRO, ALINEAR_DERECHA);
-    l.texto(col[2], finFilas + 7, col[3] - col[2] - 8, formatoDecimal(aQuintales(libras), 2), 10, true, NEGRO,
-            ALINEAR_DERECHA);
-    if (galones > 0)
-        l.texto(col[3], finFilas + 7, col[4] - col[3] - 8, formatoDecimal(galones, 2), 10, true, NEGRO, ALINEAR_DERECHA);
-    l.texto(col[4], finFilas + 7, col[5] - col[4] - 8, "TOTAL:", 10.5, true, CAFE, ALINEAR_DERECHA);
-    l.texto(col[5], finFilas + 5, col[6] - col[5] - 8, formatoLempiras(f.total), 12, true, NEGRO, ALINEAR_DERECHA);
-    const double finTabla = finFilas + 30;
-    // Bordes de la tabla.
-    l.rectangulo(izq, y, der - izq, finTabla - y, SIN_COLOR, GRIS, 1.2);
-    for (int i = 1; i < 6; ++i) l.linea(col[i], y, col[i], finTabla, GRIS_CLARO);
 
     // Totales en letras y pagos.
     y = finTabla + 24;

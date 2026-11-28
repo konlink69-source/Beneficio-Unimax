@@ -665,6 +665,18 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     // --- Caja de hoy
     // Apertura 1000; préstamo de anteayer -2000 => saldo inicial de hoy = -1000.
     CHECK_EQ(repo.saldoInicial(hoy), -100000LL);
+    {
+        // Movimientos por cuenta: el pago de la factura de pergamino y la venta de seco son de pergamino.
+        const ResumenCaja porCuenta = repo.resumenCaja(hoy);
+        CHECK_EQ(porCuenta.egresosCuenta[CATEGORIA_PERGAMINO] > 0, true);
+        CHECK_EQ(porCuenta.ingresosCuenta[0] + porCuenta.ingresosCuenta[1] + porCuenta.ingresosCuenta[2], porCuenta.ingresos);
+        CHECK_EQ(porCuenta.egresosCuenta[0] + porCuenta.egresosCuenta[1] + porCuenta.egresosCuenta[2], porCuenta.egresos);
+        CHECK(!porCuenta.apertura);
+        bool hayCuenta = false;
+        for (const auto& m : repo.movimientos(hoy))
+            if (m.origen == "COMPRA") hayCuenta = m.categoria == CATEGORIA_PERGAMINO;
+        CHECK(hayCuenta);
+    }
     // Hoy: entradas = abono 500 + anulación abono 1000 + venta 40000 = 41500
     //      salidas  = pago factura 5000 + pago a Juan 1000 = 6000
     ResumenCaja rc = repo.resumenCaja(hoy);
@@ -711,6 +723,19 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     CHECK(repo.cajaBloqueada(anteayer));
     CHECK_ERROR_NEGOCIO(repo.registrarMovimientoManual(anteayer, TipoMovimiento::Ingreso, 100, "tarde"));
 
+    // Apertura escrita por la cajera: el día empieza con ese dinero y se compara con lo de ayer.
+    repo.registrarApertura(hoy, 50000);
+    {
+        const ResumenCaja ra = repo.resumenCaja(hoy);
+        CHECK(ra.apertura.has_value());
+        CHECK_EQ(ra.saldoInicial, 50000LL);
+        CHECK_EQ(ra.saldoAnterior, 0LL);
+        CHECK_EQ(ra.esperado, 50000LL + ra.ingresos - ra.egresos);
+        repo.registrarApertura(hoy, 60000);  // se puede corregir
+        CHECK_EQ(*repo.apertura(hoy), 60000LL);
+        CHECK_ERROR_NEGOCIO(repo.registrarApertura(anteayer, 100));  // caja cerrada
+        CHECK_ERROR_NEGOCIO(repo.registrarApertura(hoy, -5));
+    }
     repo.cerrarCaja(hoy, 3500000, "");
     CHECK(repo.resumenCaja(hoy).bloqueada);
     CHECK_ERROR_NEGOCIO(repo.registrarAbono(prestamo.id, hoy, 100, ""));
@@ -777,9 +802,33 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     fu.clienteId = juan.id;
     fu.fecha = hoy;
     fu.lineas.push_back({CAFE_UVA, 200, 30, 8.5, 0});
+    fu.lineas[0].sacos = 4;
+    fu.lineas[0].tara = 4;  // 4 sacos x 1 lb; bruto 204, neto 200
     fu.pagado = 0;
     repo.registrarFactura(fu);
     CHECK_EQ(fu.numeroTexto(), std::string("U-000100"));
+    {
+        // Tara guardada y leída; el pago es sobre el peso neto.
+        const auto leida = repo.facturaPorId(fu.id);
+        CHECK_EQ(leida->lineas[0].sacos, 4);
+        CHECK(std::fabs(leida->lineas[0].tara - 4) < 1e-9);
+        CHECK(std::fabs(leida->lineas[0].bruto() - 204) < 1e-9);
+        CHECK_EQ(leida->lineas[0].subtotal, 170000LL);  // 200 lb x 8.50
+        // El saldo de una factura de uva va a la cuenta de uva.
+        FiltroDeudas fd;
+        fd.categoria = CATEGORIA_UVA;
+        fd.clienteId = juan.id;
+        const auto deudasUva = repo.deudas(fd);
+        CHECK(!deudasUva.empty());
+        for (const auto& d : deudasUva) CHECK_EQ(d.categoria, CATEGORIA_UVA);
+        CHECK_EQ(repo.resumenDeudas(juan.id, CATEGORIA_UVA).porPagar, 170000LL);
+        CHECK_EQ(repo.resumenDeudas(juan.id).porPagar,
+                 repo.resumenDeudas(juan.id, CATEGORIA_UVA).porPagar + repo.resumenDeudas(juan.id, CATEGORIA_PERGAMINO).porPagar);
+        Factura mala2 = fu;
+        mala2.id = 0;
+        mala2.lineas[0].tara = -1;
+        CHECK_ERROR_NEGOCIO(repo.registrarFactura(mala2));
+    }
     const auto diasCompra = resumirPorDia(repo.detalleCompras(hoy, hoy));
     CHECK_EQ(diasCompra.size(), static_cast<size_t>(1));
     CHECK_EQ(diasCompra[0].libras[CAFE_UVA], 200.0);
@@ -836,10 +885,10 @@ int main(int argc, char** argv) {
         f.hora = "10:42:00";
         f.usuario = "admin";
         if (argc > 3 && std::strcmp(argv[3], "uva") == 0) {
-            f.lineas.push_back({CAFE_UVA, 1250, 180, 8.5, 0});
+            f.lineas.push_back({CAFE_UVA, 1250, 180, 8.5, 0, 25, 25});
         } else {
-            f.lineas.push_back({CAFE_SECO, 125.5, 0, 46.0, 0});
-            f.lineas.push_back({CAFE_HUMEDO, 300, 40, 8.5, 0});
+            f.lineas.push_back({CAFE_SECO, 125.5, 0, 46.0, 0, 3, 3});
+            f.lineas.push_back({CAFE_HUMEDO, 300, 40, 8.5, 0, 6, 6});
         }
         f.pagado = 500000;
         f.vencimientoSaldo = Fecha(2026, 11, 30);

@@ -26,10 +26,15 @@ public:
         comboAgregar(h_, IDC_D_ESTADO, "Solo pendientes", 1);
         comboAgregar(h_, IDC_D_ESTADO, "Todas (pagadas y anuladas)", 0);
         comboSeleccionar(h_, IDC_D_ESTADO, 1);
+        comboAgregar(h_, IDC_D_CUENTA, "Uva y pergamino", 0);
+        comboAgregar(h_, IDC_D_CUENTA, "Cuenta de uva", CATEGORIA_UVA);
+        comboAgregar(h_, IDC_D_CUENTA, "Cuenta de pergamino", CATEGORIA_PERGAMINO);
+        comboSeleccionar(h_, IDC_D_CUENTA, 0);
         lvConfigurar(h_, IDC_D_LISTA,
                      {{L"No.", 30},
                       {L"Cliente", 120},
                       {L"DNI / RTN", 74},
+                      {L"Cuenta", 56},
                       {L"Tipo", 62},
                       {L"Origen", 50},
                       {L"Concepto", 130},
@@ -50,6 +55,7 @@ public:
         switch (id) {
             case IDC_D_TIPO:
             case IDC_D_ESTADO:
+            case IDC_D_CUENTA:
                 if (codigo == CBN_SELCHANGE) cargar();
                 return true;
             case IDC_D_FILTRO:
@@ -79,7 +85,11 @@ public:
                 return true;
             case IDC_D_REPORTE: {
                 Documento doc;
-                if (intentar(h_, [&] { doc = docDeudasPendientes(repo().empresa(), repo().deudas(FiltroDeudas{}), Fecha::hoy()); }))
+                if (intentar(h_, [&] { {
+                    FiltroDeudas fd;
+                    fd.categoria = static_cast<int>(comboDato(h_, IDC_D_CUENTA, 0));
+                    doc = docDeudasPendientes(repo().empresa(), repo().deudas(fd), Fecha::hoy(), fd.categoria);
+                } }))
                     generarYMostrar(h_, doc);
                 return true;
             }
@@ -109,13 +119,15 @@ private:
         FiltroDeudas f;
         f.tipo = static_cast<int>(comboDato(h_, IDC_D_TIPO, 0));
         f.soloPendientes = comboDato(h_, IDC_D_ESTADO, 1) == 1;
+        f.categoria = static_cast<int>(comboDato(h_, IDC_D_CUENTA, 0));
         deudas_ = repo().deudas(f);
         dias_ = static_cast<int>(repo().configEntero("DiasAnticipacion", 3));
-        const ResumenDeudas rd = repo().resumenDeudas();
+        // Totales de cada cuenta por separado.
+        const ResumenDeudas uva = repo().resumenDeudas(0, CATEGORIA_UVA), per = repo().resumenDeudas(0, CATEGORIA_PERGAMINO);
         ponerTexto(h_, IDC_D_RESUMEN,
-                   "El beneficio debe en total: " + formatoLempiras(rd.porPagar) + " (" + std::to_string(rd.cantPorPagar) +
-                       ")      ·      Le deben al beneficio: " + formatoLempiras(rd.porCobrar) + " (" +
-                       std::to_string(rd.cantPorCobrar) + ")");
+                   "UVA:  el beneficio debe " + formatoLempiras(uva.porPagar) + "  ·  le deben " +
+                       formatoLempiras(uva.porCobrar) + "          PERGAMINO:  el beneficio debe " +
+                       formatoLempiras(per.porPagar) + "  ·  le deben " + formatoLempiras(per.porCobrar));
         mostrarLista();
     }
 
@@ -127,7 +139,8 @@ private:
         for (const auto& d : deudas_) {
             if (!coincideBusqueda(d.clienteNombre + " " + d.clienteDni + " " + d.concepto, filtro)) continue;
             lvAgregar(h_, IDC_D_LISTA,
-                      {std::to_string(d.id), d.clienteNombre, d.clienteDni, nombreTipoDeuda(d.tipo), d.origen, d.concepto,
+                      {std::to_string(d.id), d.clienteNombre, d.clienteDni, nombreCuenta(d.categoria), nombreTipoDeuda(d.tipo),
+                       d.origen, d.concepto,
                        d.fecha.texto(), d.vencimiento ? d.vencimiento->texto() : std::string(),
                        formatoLempiras(d.monto), formatoLempiras(d.anulada ? 0 : d.saldo), estadoDeuda(d, hoy)},
                       d.id);

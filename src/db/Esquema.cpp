@@ -55,7 +55,7 @@ const std::vector<Tabla>& tablas() {
         {"FacturaDetalle",
          "CREATE TABLE FacturaDetalle (Id %PK%, FacturaId LONG NOT NULL, TipoCafeId LONG NOT NULL, "
          "Libras DOUBLE NOT NULL, Galones DOUBLE NOT NULL, PrecioLibra CURRENCY NOT NULL, "
-         "Subtotal CURRENCY NOT NULL, "
+         "Subtotal CURRENCY NOT NULL, Sacos LONG, Tara DOUBLE, "
          "CONSTRAINT FK_Detalle_Factura FOREIGN KEY (FacturaId) REFERENCES Facturas (Id), "
          "CONSTRAINT FK_Detalle_Tipo FOREIGN KEY (TipoCafeId) REFERENCES TiposCafe (Id))",
          {"CREATE INDEX IX_Detalle_Factura ON FacturaDetalle (FacturaId)"}},
@@ -73,7 +73,7 @@ const std::vector<Tabla>& tablas() {
          "CREATE TABLE Deudas (Id %PK%, ClienteId LONG NOT NULL, Tipo LONG NOT NULL, "
          "Origen TEXT(30) NOT NULL, FacturaId LONG, VentaId LONG, Fecha DATETIME NOT NULL, "
          "Vencimiento DATETIME, Monto CURRENCY NOT NULL, Saldo CURRENCY NOT NULL, Concepto TEXT(255), "
-         "AfectoCaja LONG NOT NULL, Anulada LONG NOT NULL, "
+         "AfectoCaja LONG NOT NULL, Anulada LONG NOT NULL, Categoria LONG, "
          "CONSTRAINT FK_Deudas_Cliente FOREIGN KEY (ClienteId) REFERENCES Clientes (Id))",
          {"CREATE INDEX IX_Deudas_Cliente ON Deudas (ClienteId)",
           "CREATE INDEX IX_Deudas_Factura ON Deudas (FacturaId)",
@@ -86,12 +86,16 @@ const std::vector<Tabla>& tablas() {
         {"MovimientosCaja",
          "CREATE TABLE MovimientosCaja (Id %PK%, Fecha DATETIME NOT NULL, Hora TEXT(8) NOT NULL, "
          "Tipo LONG NOT NULL, Origen TEXT(20) NOT NULL, Concepto TEXT(255) NOT NULL, "
-         "Referencia TEXT(50), Monto CURRENCY NOT NULL)",
+         "Referencia TEXT(50), Monto CURRENCY NOT NULL, Categoria LONG)",
          {"CREATE INDEX IX_Movimientos_Fecha ON MovimientosCaja (Fecha)"}},
         {"Usuarios",
          "CREATE TABLE Usuarios (Id %PK%, Usuario TEXT(50) NOT NULL, Nombre TEXT(150), Hash TEXT(200) NOT NULL, "
          "Rol LONG NOT NULL, Activo LONG NOT NULL, DebeCambiar LONG NOT NULL, FechaRegistro DATETIME, "
          "UltimoIngreso DATETIME, CONSTRAINT UQ_Usuarios_Usuario UNIQUE (Usuario))",
+         {}},
+        {"AperturasCaja",
+         "CREATE TABLE AperturasCaja (Fecha DATETIME NOT NULL PRIMARY KEY, Hora TEXT(8), Monto CURRENCY NOT NULL, "
+         "SaldoAnterior CURRENCY NOT NULL, Usuario TEXT(50))",
          {}},
         {"CierresCaja",
          "CREATE TABLE CierresCaja (Fecha DATETIME NOT NULL PRIMARY KEY, Hora TEXT(8), "
@@ -140,6 +144,30 @@ void crearEsquema(Conexion& c, Dialecto d) {
         }
     }
 
+    // Versión 4: sacos y tara en cada línea del comprobante (el peso guardado es el neto).
+    if (!c.existeColumna("FacturaDetalle", "Sacos")) {
+        c.ejecutar("ALTER TABLE FacturaDetalle ADD COLUMN Sacos LONG");
+        c.ejecutar("UPDATE FacturaDetalle SET Sacos = 0");
+    }
+    if (!c.existeColumna("FacturaDetalle", "Tara")) {
+        c.ejecutar("ALTER TABLE FacturaDetalle ADD COLUMN Tara DOUBLE");
+        c.ejecutar("UPDATE FacturaDetalle SET Tara = 0");
+    }
+
+    // Versión 4: cuentas aparte de uva y pergamino en deudas y movimientos de caja.
+    if (!c.existeColumna("Deudas", "Categoria")) {
+        c.ejecutar("ALTER TABLE Deudas ADD COLUMN Categoria LONG");
+        c.ejecutar("UPDATE Deudas SET Categoria = 2");
+        c.ejecutar("UPDATE Deudas SET Categoria = 1 WHERE FacturaId IN (SELECT Id FROM Facturas WHERE Categoria = 1)");
+        c.ejecutar("UPDATE Deudas SET Categoria = 1 WHERE VentaId IN (SELECT Id FROM Ventas WHERE TipoCafeId = 1)");
+    }
+    if (!c.existeColumna("MovimientosCaja", "Categoria")) {
+        c.ejecutar("ALTER TABLE MovimientosCaja ADD COLUMN Categoria LONG");
+        c.ejecutar("UPDATE MovimientosCaja SET Categoria = 0");
+        c.ejecutar("UPDATE MovimientosCaja SET Categoria = 1 WHERE Referencia LIKE 'Comprobante U-%'");
+        c.ejecutar("UPDATE MovimientosCaja SET Categoria = 2 WHERE Referencia LIKE 'Comprobante P-%'");
+    }
+
     // Tipos de café fijos.
     const std::pair<int, const char*> tipos[] = {{1, "Uva"}, {2, "Pergamino húmedo"}, {3, "Pergamino seco"}};
     for (const auto& tp : tipos) {
@@ -175,6 +203,7 @@ void crearEsquema(Conexion& c, Dialecto d) {
     insertarConfigSiFalta(c, "GuardarPdfComprobante", "1");
     insertarConfigSiFalta(c, "CodigoRecuperacion", "");
     insertarConfigSiFalta(c, "MinimoCaja", "5,000.00");
+    insertarConfigSiFalta(c, "PesoSaco", "1");
 }
 
 std::string cadenaConexionAccess(const std::string& rutaArchivo) {
