@@ -41,7 +41,7 @@ Deuda leerDeuda(const Sentencia& s) {
 const char* const SELECT_FACTURA =
     "SELECT f.Id, f.Numero, f.Fecha, f.HoraRegistro, f.ClienteId, c.Nombre, c.DNI, f.Total, f.Pagado, "
     "f.Saldo, f.Observaciones, f.Anulada, "
-    "(SELECT SUM(x.Libras) FROM FacturaDetalle AS x WHERE x.FacturaId = f.Id), f.Usuario, f.Categoria "
+    "(SELECT SUM(x.Libras) FROM FacturaDetalle AS x WHERE x.FacturaId = f.Id), f.Usuario, f.Categoria, f.SinCaja "
     "FROM Facturas AS f INNER JOIN Clientes AS c ON f.ClienteId = c.Id";
 
 Factura leerFactura(const Sentencia& s) {
@@ -61,6 +61,7 @@ Factura leerFactura(const Sentencia& s) {
     f.totalLibras = s.decimal(13);
     f.usuario = s.texto(14);
     f.categoria = s.entero(15) == CATEGORIA_UVA ? CATEGORIA_UVA : CATEGORIA_PERGAMINO;
+    f.sinCaja = s.entero(16) != 0;
     return f;
 }
 
@@ -382,7 +383,8 @@ long Repositorio::registrarFactura(Factura& f) {
     if (f.saldo > 0 && f.vencimientoSaldo && *f.vencimientoSaldo < f.fecha)
         throw ErrorNegocio("La fecha de pago del saldo no puede ser anterior a la fecha del comprobante.");
     if (f.saldo <= 0) f.vencimientoSaldo.reset();
-    if (f.pagado > 0) exigirCajaAbierta(f.fecha, "registrar un comprobante con pago en efectivo");
+    if (f.pagado > 0 && !f.sinCaja) exigirCajaAbierta(f.fecha, "registrar un comprobante con pago en efectivo");
+    if (f.sinCaja && f.fecha > Fecha::hoy()) throw ErrorNegocio("Una factura anterior no puede tener fecha futura.");
 
     db::Transaccion tx(c_);
     insertarFactura(f, *cliente);
@@ -400,7 +402,7 @@ void Repositorio::insertarFactura(Factura& f, const Cliente& cliente) {
     f.observaciones = recortar(f.observaciones);
     c_.preparar(
           "INSERT INTO Facturas (Numero, Fecha, HoraRegistro, ClienteId, Total, Pagado, Saldo, Observaciones, Anulada, "
-          "Usuario, Categoria) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)")
+          "Usuario, Categoria, SinCaja) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)")
         .pEntero(f.numero)
         .pFecha(f.fecha)
         .pTexto(f.hora)
@@ -411,6 +413,7 @@ void Repositorio::insertarFactura(Factura& f, const Cliente& cliente) {
         .pTexto(f.observaciones)
         .pTexto(usuario_)
         .pEntero(f.categoria)
+        .pEntero(f.sinCaja ? 1 : 0)
         .ejecutar();
     f.id = ultimoId();
     f.usuario = usuario_;
@@ -443,7 +446,7 @@ void Repositorio::insertarFactura(Factura& f, const Cliente& cliente) {
         d.categoria = f.categoria;
         insertarDeuda(d);
     }
-    if (f.pagado > 0)
+    if (f.pagado > 0 && !f.sinCaja)
         insertarMovimiento(f.categoria, f.fecha, TipoMovimiento::Egreso, "COMPRA", "Pago de café a " + cliente.nombre, ref, f.pagado);
 }
 
@@ -746,7 +749,9 @@ void Repositorio::anularFactura(long id, const std::string& motivo, const Fecha&
         throw ErrorNegocio(
             "El saldo de este comprobante ya tiene abonos registrados. "
             "Anule primero esos abonos en la pestaña Deudas.");
-    if (f->pagado > 0) exigirCajaAbierta(hoy, "anular el comprobante");
+    // Una factura anterior no sacó dinero de la caja: al anularla no se devuelve nada a la caja.
+    const bool devolverPago = f->pagado > 0 && !f->sinCaja;
+    if (devolverPago) exigirCajaAbierta(hoy, "anular el comprobante");
 
     db::Transaccion tx(c_);
     c_.preparar("UPDATE Facturas SET Anulada = 1, FechaAnulacion = ?, MotivoAnulacion = ? WHERE Id = ?")
@@ -756,7 +761,7 @@ void Repositorio::anularFactura(long id, const std::string& motivo, const Fecha&
         .ejecutar();
     if (d && !d->anulada) c_.preparar("UPDATE Deudas SET Anulada = 1 WHERE Id = ?").pEntero(d->id).ejecutar();
     const std::string ref = "Comprobante " + f->numeroTexto();
-    if (f->pagado > 0)
+    if (devolverPago)
         insertarMovimiento(f->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION",
                            "Anulación del comprobante " + f->numeroTexto() + " (devolución del pago)", ref,
                            f->pagado);

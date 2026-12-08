@@ -49,7 +49,7 @@ const std::vector<Tabla>& tablas() {
          "CREATE TABLE Facturas (Id %PK%, Numero LONG NOT NULL, Fecha DATETIME NOT NULL, "
          "HoraRegistro TEXT(8), ClienteId LONG NOT NULL, Total CURRENCY NOT NULL, Pagado CURRENCY NOT NULL, "
          "Saldo CURRENCY NOT NULL, Observaciones TEXT(255), Anulada LONG NOT NULL, FechaAnulacion DATETIME, "
-         "MotivoAnulacion TEXT(255), Categoria LONG, CONSTRAINT UQ_Facturas_Numero UNIQUE (Categoria, Numero), "
+         "MotivoAnulacion TEXT(255), Categoria LONG, SinCaja LONG, CONSTRAINT UQ_Facturas_Numero UNIQUE (Categoria, Numero), "
          "CONSTRAINT FK_Facturas_Cliente FOREIGN KEY (ClienteId) REFERENCES Clientes (Id))",
          {"CREATE INDEX IX_Facturas_Fecha ON Facturas (Fecha)"}},
         {"FacturaDetalle",
@@ -180,6 +180,12 @@ void crearEsquema(Conexion& c, Dialecto d) {
         c.ejecutar("UPDATE MovimientosCaja SET Categoria = 0");
         c.ejecutar("UPDATE MovimientosCaja SET Categoria = 1 WHERE Referencia LIKE 'Comprobante U-%'");
         c.ejecutar("UPDATE MovimientosCaja SET Categoria = 2 WHERE Referencia LIKE 'Comprobante P-%'");
+    }
+
+    // Versión 6: facturas anteriores pasadas al programa sin mover la caja.
+    if (!c.existeColumna("Facturas", "SinCaja")) {
+        c.ejecutar("ALTER TABLE Facturas ADD COLUMN SinCaja LONG");
+        c.ejecutar("UPDATE Facturas SET SinCaja = 0");
     }
 
     // Tipos de café fijos.

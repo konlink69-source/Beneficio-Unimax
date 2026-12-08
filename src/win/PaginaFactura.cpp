@@ -8,6 +8,7 @@
 #include "win/Excel.h"
 #include "win/Impresion.h"
 #include "win/Paginas.h"
+#include "win/Sesion.h"
 #include "win/Tema.h"
 #include "win/resource.h"
 
@@ -107,6 +108,9 @@ public:
             case IDC_F_GUARDAR:
                 guardar(false);
                 return true;
+            case IDC_F_ANTERIOR:
+                if (codigo == BN_CLICKED) cambiarAnterior();
+                return true;
             case IDC_F_LIMPIAR:
                 if (lineas_.empty() || confirmar(h_, "¿Borrar los datos del comprobante sin guardarlo?")) limpiar();
                 return true;
@@ -136,10 +140,35 @@ public:
     }
 
 private:
+    bool esAnterior() const { return IsDlgButtonChecked(h_, IDC_F_ANTERIOR) == BST_CHECKED; }
+
+    // "Factura anterior": para pasar al programa facturas de papel que ya se pagaron. Pide la
+    // contraseña de un administrador porque el pago no se anota en la caja.
+    void cambiarAnterior() {
+        if (esAnterior()) {
+            if (!autorizar(h_, "pasar facturas anteriores sin mover la caja")) {
+                CheckDlgButton(h_, IDC_F_ANTERIOR, BST_UNCHECKED);
+                return;
+            }
+            colorTexto(IDC_F_ANTERIOR, COLOR_NARANJA);
+            mostrarInfo(h_, "Modo FACTURA ANTERIOR activado.\n\n"
+                            "- Escriba la FECHA que tiene la factura de papel.\n"
+                            "- Recibe el siguiente número del programa; si quiere, anote el número de papel en "
+                            "Observaciones.\n"
+                            "- Lo pagado NO se resta de la caja.\n"
+                            "- Si quedó saldo sin pagar, se anota en Deudas.\n\n"
+                            "Se queda activado para pasar varias seguidas. Quite la marca al terminar.");
+            enfocar(h_, IDC_F_FECHA);
+        } else {
+            colorTexto(IDC_F_ANTERIOR, tema::TEXTO);
+        }
+    }
+
     void limpiar() {
         cliente_.limpiar();
         lineas_.clear();
-        ponerFecha(h_, IDC_F_FECHA, Fecha::hoy());
+        // Pasando facturas anteriores se conserva la fecha (suelen ser varias del mismo día).
+        if (!esAnterior()) ponerFecha(h_, IDC_F_FECHA, Fecha::hoy());
         ponerFechaOpc(h_, IDC_F_VENCE, std::nullopt);
         ponerTexto(h_, IDC_F_OBS, "");
         pagadoEditado_ = false;
@@ -366,13 +395,18 @@ private:
         f.pagado = *pagado;
         f.vencimientoSaldo = leerFechaOpc(h_, IDC_F_VENCE);
         f.observaciones = texto(h_, IDC_F_OBS);
+        f.sinCaja = esAnterior();
         recalcularFactura(f);
         std::string pregunta = "¿Guardar el comprobante de compra?\n\nProductor: " + c.nombre + " (" + c.dni +
                                ")\nTotal: " + formatoLempiras(f.total) + "\nPagado ahora: " + formatoLempiras(f.pagado);
         if (f.saldo > 0)
             pregunta += "\nSaldo que queda debiendo el beneficio: " + formatoLempiras(f.saldo) +
                         (f.vencimientoSaldo ? " (pagar el " + f.vencimientoSaldo->texto() + ")" : std::string(" (sin fecha)"));
-        if (f.pagado > 0 && f.fecha == Fecha::hoy()) {
+        if (f.sinCaja)
+            pregunta = "FACTURA ANTERIOR (no mueve la caja)\nFecha: " + f.fecha.texto() + "\n\n" + pregunta +
+                       "\n\nLo pagado (" + formatoLempiras(f.pagado) + ") NO se resta de la caja." +
+                       (f.saldo > 0 ? " El saldo se anota en Deudas." : "");
+        if (f.pagado > 0 && f.fecha == Fecha::hoy() && !f.sinCaja) {
             App::instancia().actualizarCaja();
             const Centavos enCaja = App::instancia().saldoCaja();
             if (f.pagado > enCaja)
@@ -385,7 +419,7 @@ private:
         const std::string numero = f.numeroTexto();
         const long id = f.id;
         limpiar();
-        if (f.pagado > 0) App::instancia().avisarCajaBaja(h_);
+        if (f.pagado > 0 && !f.sinCaja) App::instancia().avisarCajaBaja(h_);
         // Copia en PDF en la carpeta del cliente (Documentos\Facturas\<cliente>).
         std::string avisoPdf;
         if (repo().config("GuardarPdfComprobante", "1") == "1") {

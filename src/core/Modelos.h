@@ -82,6 +82,9 @@ struct Factura {  // Comprobante de compra de café
     bool anulada = false;
     double totalLibras = 0;  // usado en listados
     std::string usuario;     // quién lo registró
+    // Factura anterior (de papel) pasada al programa: el pago no sale de la caja de hoy, ni vuelve a
+    // ella si se anula. El saldo sí queda en Deudas.
+    bool sinCaja = false;
 };
 
 // Calcula subtotales, total y saldo.

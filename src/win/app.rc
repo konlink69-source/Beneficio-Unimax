@@ -145,7 +145,7 @@ BEGIN
     LTEXT           "", IDC_F_SALDO, 288, 249, 76, 9
     LTEXT           "Fecha de pago del saldo:", IDC_STATIC, 14, 266, 84, 8
     CONTROL         "", IDC_F_VENCE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | DTS_SHOWNONE | WS_TABSTOP, 100, 263, 76, 15
-    LTEXT           "Opcional: el saldo queda anotado como deuda.", IDC_STATIC, 186, 266, 178, 9
+    AUTOCHECKBOX    "Factura anterior (de papel): no mover la caja", IDC_F_ANTERIOR, 186, 265, 180, 10
     LTEXT           "Observaciones:", IDC_STATIC, 14, 283, 84, 8
     EDITTEXT        IDC_F_OBS, 100, 280, 264, 14, ES_AUTOHSCROLL
     PUSHBUTTON      "Guardar e imprimir", IDC_F_GUARDAR_IMP, 374, 224, 172, 26

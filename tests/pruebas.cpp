@@ -989,6 +989,54 @@ static void pruebasDepositos(db::Conexion& con, db::Dialecto dialecto) {
     // Constancia impresa del depósito.
     const Lienzo lz = lienzoDeposito(repo.empresa(), *repo.depositoPorId(idD), pedro);
     CHECK(lz.elementos.size() > 15);
+
+    // Factura anterior (de papel): número nuevo, no mueve la caja; el saldo sí va a Deudas.
+    const Fecha antes = hoy.sumarDias(-40);
+    const size_t movsAntes = repo.movimientos(antes).size();
+    const long numPrevisto = repo.siguienteNumeroFactura(CATEGORIA_PERGAMINO);
+    Factura fa;
+    fa.clienteId = pedro.id;
+    fa.fecha = antes;  // ese día no hubo apertura de caja: igual se acepta
+    fa.lineas.push_back({CAFE_SECO, 100, 0, 40, 0, 2, 2});
+    fa.pagado = 300000;  // L 3,000 de L 4,000
+    fa.sinCaja = true;
+    fa.observaciones = "Factura de papel No. 45";
+    repo.registrarFactura(fa);
+    CHECK_EQ(fa.numero, numPrevisto);
+    CHECK_EQ(repo.movimientos(antes).size(), movsAntes);
+    auto faLeida = repo.facturaPorId(fa.id);
+    CHECK(faLeida && faLeida->sinCaja);
+    FiltroDeudas fd;
+    fd.clienteId = pedro.id;
+    fd.tipo = 1;
+    bool hayDeuda = false;
+    for (const auto& dd : repo.deudas(fd))
+        if (dd.facturaId == fa.id) hayDeuda = dd.saldo == 100000;
+    CHECK(hayDeuda);
+    // La siguiente factura normal sigue la numeración.
+    CHECK_EQ(repo.siguienteNumeroFactura(CATEGORIA_PERGAMINO), numPrevisto + 1);
+    // Anularla no devuelve dinero a la caja de hoy.
+    const size_t movsHoy = repo.movimientos(hoy).size();
+    repo.anularFactura(fa.id, "prueba", hoy);
+    CHECK_EQ(repo.movimientos(hoy).size(), movsHoy);
+    CHECK(repo.facturaPorId(fa.id)->anulada);
+    // Con la caja ya cerrada (días anteriores bloqueados): una factura normal con pago se rechaza,
+    // una factura anterior se acepta.
+    repo.cerrarCaja(hoy, repo.resumenCaja(hoy).esperado, "");
+    Factura fn = fa;
+    fn.id = 0;
+    fn.sinCaja = false;
+    CHECK_ERROR_NEGOCIO(repo.registrarFactura(fn));
+    Factura fs = fa;
+    fs.id = 0;
+    repo.registrarFactura(fs);
+    CHECK(fs.id > 0);
+    CHECK_EQ(repo.movimientos(antes).size(), movsAntes);
+    // No puede tener fecha futura.
+    Factura ff = fa;
+    ff.id = 0;
+    ff.fecha = hoy.sumarDias(2);
+    CHECK_ERROR_NEGOCIO(repo.registrarFactura(ff));
 }
 
 static int ejecutarPruebasBD() {

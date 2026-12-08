@@ -110,6 +110,7 @@
 #define IDC_F_CLI_QUITAR 1038
 #define IDC_F_SACOS 1039
 #define IDC_F_TARA 1040
+#define IDC_F_ANTERIOR 1041
 
 // ---------------------------------------------------------------- Historial
 #define IDC_H_DESDE 1101

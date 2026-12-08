@@ -303,7 +303,9 @@ private:
         }
         std::string aviso = "¿Anular la factura " + f->numeroTexto() + " de " + f->clienteNombre +
                             " por " + formatoLempiras(f->total) + "?";
-        if (f->pagado > 0)
+        if (f->pagado > 0 && f->sinCaja)
+            aviso += "\n\nEs una factura anterior: no se devuelve nada a la caja.";
+        else if (f->pagado > 0)
             aviso += "\n\nSe registrará en la caja de HOY una entrada de " + formatoLempiras(f->pagado) +
                      " (devolución de lo pagado).";
         if (f->saldo > 0) aviso += "\nTambién se anulará el saldo pendiente de " + formatoLempiras(f->saldo) + ".";
