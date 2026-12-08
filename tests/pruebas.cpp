@@ -1035,10 +1035,198 @@ static int ejecutarPruebasBD() {
     return 0;
 }
 
+// ---------------------------------------------------------------- Vista de los reportes de Excel
+// "pruebas --documento <compras|ventas|cierre|deudas|cuenta|caja|general>" escribe en JSON lo que se
+// pondría en la plantilla (celdas con nombre y tablas), con datos de ejemplo. Lo usa
+// tools/vista_reporte.py para llenar la plantilla y ver cómo queda impreso.
+std::string valorJson(const Valor& v) {
+    if (std::holds_alternative<std::string>(v)) return jsonTexto(std::get<std::string>(v));
+    if (std::holds_alternative<double>(v)) {
+        char b[64];
+        std::snprintf(b, sizeof b, "%.6f", std::get<double>(v));
+        return b;
+    }
+    if (std::holds_alternative<Fecha>(v)) return "{\"fecha\":" + jsonTexto(std::get<Fecha>(v).iso()) + "}";
+    return "null";
+}
+
+std::string documentoJson(const Documento& d) {
+    std::string j = "{\"plantilla\":" + jsonTexto(d.plantilla) + ",\"celdas\":{";
+    for (size_t i = 0; i < d.celdas.size(); ++i)
+        j += (i ? "," : "") + jsonTexto(d.celdas[i].first) + ":" + valorJson(d.celdas[i].second);
+    j += "},\"tablas\":[";
+    for (size_t t = 0; t < d.tablas.size(); ++t) {
+        const auto& tb = d.tablas[t];
+        j += std::string(t ? "," : "") + "{\"nombre\":" + jsonTexto(tb.nombre) + ",\"formatos\":[";
+        for (size_t i = 0; i < tb.formatos.size(); ++i) j += (i ? "," : "") + jsonTexto(tb.formatos[i]);
+        j += "],\"filas\":[";
+        for (size_t f = 0; f < tb.filas.size(); ++f) {
+            j += f ? ",[" : "[";
+            for (size_t c = 0; c < tb.filas[f].size(); ++c) j += (c ? "," : "") + valorJson(tb.filas[f][c]);
+            j += "]";
+        }
+        j += "]}";
+    }
+    return j + "]}";
+}
+
+int vistaDocumento(const std::string& tipo) {
+    Empresa e;
+    e.rtn = "08019002267079";
+    e.direccion = "Marcala, La Paz";
+    e.telefono = "2764-0000";
+    const Fecha hoy(2026, 11, 25), desde(2026, 11, 1);
+    struct Prod {
+        const char* nombre;
+        const char* dni;
+    };
+    const Prod prods[] = {{"Juan Antonio Pérez Hernández", "0801-1990-12345"},
+                          {"María Elena Rodríguez", "1201-1985-00321"},
+                          {"José Luis Martínez Cruz", "1208-1979-04567"},
+                          {"Ana Lucía Domínguez", "1201-1992-07788"},
+                          {"Carlos Humberto Mejía", "1211-1970-01234"}};
+    // Compras de ejemplo.
+    std::vector<Factura> facturas;
+    std::vector<FilaCompra> filas;
+    for (int i = 0; i < 10; ++i) {
+        Factura f;
+        f.id = i + 1;
+        f.numero = 101 + i / 2;
+        f.fecha = Fecha(2026, 11, 3 + i * 2);
+        const Prod& p = prods[i % 5];
+        f.clienteNombre = p.nombre;
+        f.clienteDni = p.dni;
+        const int tipo = i % 3 == 0 ? CAFE_UVA : (i % 3 == 1 ? CAFE_HUMEDO : CAFE_SECO);
+        LineaFactura l;
+        l.tipoCafe = tipo;
+        l.sacos = 2 + i % 4;
+        l.tara = l.sacos;
+        l.libras = tipo == CAFE_UVA ? 850 + 37 * i : 210 + 13.5 * i;
+        l.precioLibra = tipo == CAFE_UVA ? 8.5 : (tipo == CAFE_HUMEDO ? 32 : 46);
+        f.lineas.push_back(l);
+        f.pagado = 0;
+        recalcularFactura(f);
+        f.pagado = i % 4 == 3 ? f.total / 2 : f.total;
+        recalcularFactura(f);
+        facturas.push_back(f);
+        FilaCompra fc;
+        fc.numero = f.numero;
+        fc.categoria = categoriaDe(tipo);
+        fc.fecha = f.fecha;
+        fc.clienteNombre = p.nombre;
+        fc.clienteDni = p.dni;
+        fc.linea = f.lineas[0];
+        filas.push_back(fc);
+    }
+    std::vector<Deuda> deudas;
+    for (int i = 0; i < 6; ++i) {
+        Deuda d;
+        d.id = i + 1;
+        d.clienteNombre = prods[i % 5].nombre;
+        d.clienteDni = prods[i % 5].dni;
+        d.tipo = i % 2 ? TipoDeuda::PorCobrar : TipoDeuda::PorPagar;
+        d.origen = i % 2 ? "Préstamo" : "Compra";
+        d.concepto = i % 2 ? "Préstamo para abono de la finca" : "Saldo del comprobante P-00010" + std::to_string(i);
+        d.fecha = Fecha(2026, 11, 2 + i * 3);
+        d.vencimiento = Fecha(2026, 11, 20 + i * 2);
+        d.monto = (i + 2) * 250000;
+        d.saldo = d.monto - (i % 3) * 100000;
+        d.categoria = i % 3 == 0 ? CATEGORIA_UVA : CATEGORIA_PERGAMINO;
+        deudas.push_back(d);
+    }
+    Documento doc;
+    if (tipo == "compras") {
+        doc = docReporteCompras(e, desde, hoy, facturas, filas);
+    } else if (tipo == "general") {
+        doc = docReporteGeneral(e, Fecha(2026, 10, 1), hoy, resumirPorDia(filas));
+    } else if (tipo == "deudas") {
+        doc = docDeudasPendientes(e, deudas, hoy);
+    } else if (tipo == "cuenta") {
+        Cliente c;
+        c.nombre = prods[0].nombre;
+        c.dni = prods[0].dni;
+        c.telefono = "9999-0000";
+        std::vector<Deuda> suyas = {deudas[0], deudas[5]};
+        Abono a;
+        a.fecha = Fecha(2026, 11, 15);
+        a.monto = 100000;
+        a.nota = "Abono en efectivo";
+        doc = docEstadoCuenta(e, c, suyas, {{}, {a}}, hoy);
+    } else if (tipo == "ventas") {
+        std::vector<Venta> ventas;
+        for (int i = 0; i < 4; ++i) {
+            Venta v;
+            v.numero = i + 1;
+            v.fecha = Fecha(2026, 11, 5 + i * 5);
+            v.clienteNombre = i % 2 ? "Exportadora del Occidente S.A." : "Café de Marcala S. de R.L.";
+            v.clienteDni = "08019002200001";
+            v.tipoCafe = CAFE_SECO;
+            v.libras = 5000 + 1500 * i;
+            v.precioLibra = 52;
+            v.total = calcularSubtotal(v.libras, v.precioLibra);
+            v.recibido = i == 3 ? v.total / 2 : v.total;
+            v.saldo = v.total - v.recibido;
+            ventas.push_back(v);
+        }
+        doc = docReporteVentas(e, desde, hoy, ventas);
+    } else if (tipo == "cierre") {
+        ResumenCaja r;
+        r.fecha = hoy;
+        r.apertura = 5000000;
+        r.saldoAnterior = 5000000;
+        r.saldoInicial = 5000000;
+        std::vector<MovimientoCaja> movs;
+        const char* conceptos[] = {"Pago de café a Juan Antonio Pérez Hernández", "Pago de café a María Elena Rodríguez",
+                                   "Abono de José Luis Martínez Cruz", "Retiro del banco", "Compra de sacos"};
+        for (int i = 0; i < 5; ++i) {
+            MovimientoCaja m;
+            m.fecha = hoy;
+            char hora[8];
+            std::snprintf(hora, sizeof hora, "%02d:15", 8 + i);
+            m.hora = hora;
+            m.tipo = (i == 2 || i == 3) ? TipoMovimiento::Ingreso : TipoMovimiento::Egreso;
+            m.origen = i < 2 ? "COMPRA" : (i == 2 ? "ABONO" : "MANUAL");
+            m.concepto = conceptos[i];
+            m.referencia = i < 2 ? "Comprobante P-00010" + std::to_string(i + 1) : "";
+            m.monto = (i + 1) * 375000;
+            m.usuario = "admin";
+            m.categoria = i < 3 ? CATEGORIA_PERGAMINO : 0;
+            movs.push_back(m);
+            (m.tipo == TipoMovimiento::Ingreso ? r.ingresos : r.egresos) += m.monto;
+            (m.tipo == TipoMovimiento::Ingreso ? r.ingresosCuenta : r.egresosCuenta)[m.categoria] += m.monto;
+        }
+        r.esperado = r.saldoInicial + r.ingresos - r.egresos;
+        doc = docCierreCaja(e, r, movs);
+    } else if (tipo == "caja") {
+        std::vector<CierreCaja> cierres;
+        Centavos saldo = 5000000;
+        for (int i = 0; i < 6; ++i) {
+            CierreCaja c;
+            c.fecha = Fecha(2026, 11, 18 + i);
+            c.hora = "17:30";
+            c.saldoInicial = saldo;
+            c.ingresos = 1500000 + i * 120000;
+            c.egresos = 1300000 + i * 90000;
+            c.saldoEsperado = c.saldoInicial + c.ingresos - c.egresos;
+            c.efectivoContado = c.saldoEsperado - (i == 2 ? 5000 : 0);
+            c.diferencia = c.efectivoContado - c.saldoEsperado;
+            saldo = c.efectivoContado;
+            cierres.push_back(c);
+        }
+        doc = docReporteCaja(e, Fecha(2026, 11, 18), hoy, cierres);
+    } else {
+        std::cerr << "Tipo desconocido\n";
+        return 1;
+    }
+    std::cout << documentoJson(doc);
+    return 0;
+}
+
 int main(int argc, char** argv) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
+    if (argc > 2 && std::strcmp(argv[1], "--documento") == 0) return vistaDocumento(argv[2]);
     if (argc > 1 && std::strcmp(argv[1], "--deposito") == 0) {
         // Constancia de depósito de ejemplo: pruebas --deposito | python tools/vista_comprobante.py salida.png
         Empresa e;
