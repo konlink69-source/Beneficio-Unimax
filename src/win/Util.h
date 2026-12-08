@@ -94,11 +94,11 @@ std::vector<BYTE> plantillaDialogo(int id, int puntos);
 void textoGuia(HWND dlg, int id, const std::wstring& texto);
 void ponerFuente(HWND dlg, int id, HFONT f);
 
-constexpr COLORREF COLOR_ROJO = RGB(192, 0, 0);
-constexpr COLORREF COLOR_NARANJA = RGB(200, 100, 0);
-constexpr COLORREF COLOR_VERDE = RGB(0, 120, 0);
+constexpr COLORREF COLOR_ROJO = RGB(205, 55, 45);
+constexpr COLORREF COLOR_NARANJA = RGB(168, 98, 10);
+constexpr COLORREF COLOR_VERDE = RGB(22, 135, 66);
 constexpr COLORREF COLOR_CAFE = RGB(74, 30, 27);  // café del logo
-constexpr COLORREF COLOR_GRIS = RGB(110, 110, 110);
+constexpr COLORREF COLOR_GRIS = RGB(112, 99, 90);
 
 // ------------------------------------------------ Archivos
 bool existeArchivo(const std::wstring& ruta);

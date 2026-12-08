@@ -80,6 +80,8 @@ public:
 
     // ------------------------------------------------ Compras (comprobantes)
     long siguienteNumeroFactura(int categoria);
+    // Primer número de factura de cada cuenta (uva U- o pergamino P-), de Configuración.
+    long numeroInicialFactura(int categoria);
     long registrarFactura(Factura& f);
     std::optional<Factura> facturaPorId(long id);
     std::vector<Factura> facturas(const Fecha& desde, const Fecha& hasta);

@@ -89,8 +89,13 @@ int tipoDeBoton(HWND b, LONG estilo) {
     const std::wstring t = textoVentana(b);
     const int id = GetDlgCtrlID(b);
     if ((estilo & BS_TYPEMASK) == BS_DEFPUSHBUTTON || id == IDOK) return BOTON_PRINCIPAL;
-    static const wchar_t* const principales[] = {L"Guardar", L"Registrar", L"Nuevo", L"Nueva", L"Cerrar caja",
-                                                 L"Entrar", L"Actualizar ahora", L"Conectar", L"Generar"};
+    // Un solo botón principal (café) por pantalla: la acción que termina la tarea. "Nuevo", "Limpiar"
+    // o "Guardar sin imprimir" son secundarios para que no compitan con él.
+    static const wchar_t* const secundarios[] = {L"Guardar sin", L"Guardar una copia", L"Guardar estos", L"Guardar ahora"};
+    for (const auto* p : secundarios)
+        if (empiezaCon(t, p)) return BOTON_NORMAL;
+    static const wchar_t* const principales[] = {L"Guardar", L"Registrar", L"Cerrar caja", L"Entrar",
+                                                 L"Actualizar ahora", L"Conectar", L"Generar"};
     for (const auto* p : principales)
         if (empiezaCon(t, p)) return BOTON_PRINCIPAL;
     static const wchar_t* const peligro[] = {L"Anular", L"Eliminar", L"Borrar", L"Desconectar", L"Reabrir"};

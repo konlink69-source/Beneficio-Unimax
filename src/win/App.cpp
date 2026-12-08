@@ -54,8 +54,8 @@ void copiarPlantillas(const std::wstring& origen, const std::wstring& destino) {
 // Versión de las plantillas incluidas en el programa. Al subirla, las plantillas que el usuario
 // tenga se guardan en "Plantillas\Anteriores" y se ponen las nuevas.
 //   1 = primeras plantillas    2 = con logo (fachada)    3 = logo de texto con granos de café
-//   4 = comprobante con peso bruto, sacos, tara y peso neto
-constexpr int VERSION_PLANTILLAS = 4;
+//   4 = comprobante con peso bruto, sacos, tara y peso neto    5 = sin galones (columna de sacos)
+constexpr int VERSION_PLANTILLAS = 5;
 
 void actualizarPlantillasSiHaceFalta(const std::wstring& carpeta) {
     const std::wstring marca = carpeta + L"\\version.txt";
@@ -70,8 +70,8 @@ void actualizarPlantillasSiHaceFalta(const std::wstring& carpeta) {
     }
     if (version >= VERSION_PLANTILLAS) return;
 
-    // Las plantillas que había se conservan en "Anteriores\Versión N (fecha)" y se pueden seguir
-    // usando desde Configuración → Plantillas de Excel.
+    // Las plantillas que había (quizá con cambios del usuario) se guardan como copia en
+    // "Anteriores\Versión N (fecha)"; el programa usa siempre las nuevas.
     const std::wstring anteriores = carpeta + L"\\Anteriores\\Versión " + std::to_wstring(version) + L" (" +
                                     W(Fecha::hoy().iso()) + L")";
     WIN32_FIND_DATAW fd;
@@ -332,27 +332,6 @@ void App::refrescarMarcaAgua() {
     if (ventana) PostMessageW(ventana, WM_APP_MARCA_AGUA, 0, 0);
 }
 
-std::vector<std::pair<std::string, std::string>> App::versionesPlantillas() const {
-    std::vector<std::pair<std::string, std::string>> r{{"", "Actuales (versión " + std::to_string(VERSION_PLANTILLAS) + ")"}};
-    const std::wstring anteriores = rutas_.plantillas + L"\\Anteriores";
-    WIN32_FIND_DATAW fd;
-    bool sueltas = false;
-    HANDLE h = FindFirstFileW((anteriores + L"\\*").c_str(), &fd);
-    if (h != INVALID_HANDLE_VALUE) {
-        do {
-            const std::wstring n = fd.cFileName;
-            if (n == L"." || n == L"..") continue;
-            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                r.push_back({"Anteriores\\" + U(n), U(n)});
-            else if (n.size() > 5 && n.substr(n.size() - 5) == L".xlsx")
-                sueltas = true;
-        } while (FindNextFileW(h, &fd));
-        FindClose(h);
-    }
-    if (sueltas) r.push_back({"Anteriores", "Anteriores (sin fecha)"});
-    return r;
-}
-
 std::string App::configEquipo(const std::string& clave, const std::string& defecto) const {
     wchar_t buf[512] = {0};
     DWORD tamano = sizeof buf;
@@ -369,16 +348,6 @@ void App::setConfigEquipo(const std::string& clave, const std::string& valor) {
 }
 
 std::wstring App::rutaPlantilla(const std::string& archivo) const {
-    // Versión de plantillas elegida en Configuración (si el archivo existe en esa versión).
-    std::string version;
-    try {
-        if (repo_) version = repo_->config("PlantillasEnUso");
-    } catch (...) {
-    }
-    if (!version.empty()) {
-        const std::wstring anterior = rutas_.plantillas + L"\\" + W(version) + L"\\" + W(archivo);
-        if (existeArchivo(anterior)) return anterior;
-    }
     const std::wstring personal = rutas_.plantillas + L"\\" + W(archivo);
     if (existeArchivo(personal)) return personal;
     return rutas_.carpetaExe + L"\\plantillas\\" + W(archivo);

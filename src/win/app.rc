@@ -73,11 +73,6 @@ BEGIN
         MENUITEM SEPARATOR
         MENUITEM "Cerrar &sesión", IDM_CERRAR_SESION
     END
-    POPUP "&Ver"
-    BEGIN
-        MENUITEM "&Recordatorio de deudas de hoy", IDM_RECORDATORIO
-        MENUITEM "&Informe del día", IDM_INFORME
-    END
     POPUP "&Nube"
     BEGIN
         MENUITEM "&Guardar en Google Drive ahora", IDM_NUBE_SINCRONIZAR
@@ -115,29 +110,27 @@ BEGIN
     LTEXT           "", IDC_F_CLI_DEUDA, 240, 38, 308, 9, SS_ENDELLIPSIS
     PUSHBUTTON      "Cambiar", IDC_F_CLI_QUITAR, 496, 13, 52, 15
 
-    LTEXT           "Comprobante No.:", IDC_STATIC, 8, 57, 62, 8
-    LTEXT           "", IDC_F_NUMERO, 72, 55, 118, 11
-    LTEXT           "Fecha:", IDC_STATIC, 194, 57, 24, 8
-    CONTROL         "", IDC_F_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 220, 54, 66, 14
-    LTEXT           "", IDC_F_PRECIOS, 292, 57, 262, 18
+    LTEXT           "Comprobante No.:", IDC_STATIC, 8, 55, 62, 8
+    LTEXT           "", IDC_F_NUMERO, 72, 53, 118, 11
+    LTEXT           "Fecha:", IDC_STATIC, 194, 55, 24, 8
+    CONTROL         "", IDC_F_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 220, 52, 66, 14
+    LTEXT           "", IDC_F_PRECIOS, 292, 52, 262, 17
 
     GROUPBOX        "2. Café pesado (el pago se calcula por libra; 1 quintal = 100 libras)", IDC_STATIC, 6, 72, 548, 50
     LTEXT           "Tipo de café", IDC_STATIC, 14, 84, 80, 8
-    COMBOBOX        IDC_F_TIPO, 14, 94, 84, 80, COMBO
-    LTEXT           "Peso bruto", IDC_STATIC, 104, 84, 90, 8
-    EDITTEXT        IDC_F_CANTIDAD, 104, 94, 46, 14, NUM
-    COMBOBOX        IDC_F_UNIDAD, 152, 94, 50, 60, COMBO
-    LTEXT           "Sacos", IDC_STATIC, 208, 84, 30, 8
-    EDITTEXT        IDC_F_SACOS, 208, 94, 30, 14, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL
-    LTEXT           "Tara (lb)", IDC_STATIC, 244, 84, 40, 8
-    EDITTEXT        IDC_F_TARA, 244, 94, 40, 14, NUM
-    LTEXT           "Galones", IDC_STATIC, 290, 84, 36, 8
-    EDITTEXT        IDC_F_GALONES, 290, 94, 36, 14, NUM
-    LTEXT           "Precio por libra", IDC_STATIC, 332, 84, 56, 8
-    EDITTEXT        IDC_F_PRECIO, 332, 94, 52, 14, NUM
-    LTEXT           "Subtotal", IDC_STATIC, 390, 84, 48, 8
-    LTEXT           "", IDC_F_SUBTOTAL, 390, 96, 50, 10, SS_ENDELLIPSIS
-    LTEXT           "", IDC_F_PESO_INFO, 104, 110, 336, 9, SS_ENDELLIPSIS
+    COMBOBOX        IDC_F_TIPO, 14, 94, 90, 80, COMBO
+    LTEXT           "Peso bruto", IDC_STATIC, 112, 84, 90, 8
+    EDITTEXT        IDC_F_CANTIDAD, 112, 94, 52, 14, NUM
+    COMBOBOX        IDC_F_UNIDAD, 166, 94, 52, 60, COMBO
+    LTEXT           "Sacos", IDC_STATIC, 226, 84, 34, 8
+    EDITTEXT        IDC_F_SACOS, 226, 94, 34, 14, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL
+    LTEXT           "Tara (lb)", IDC_STATIC, 268, 84, 44, 8
+    EDITTEXT        IDC_F_TARA, 268, 94, 44, 14, NUM
+    LTEXT           "Precio por libra", IDC_STATIC, 320, 84, 60, 8
+    EDITTEXT        IDC_F_PRECIO, 320, 94, 56, 14, NUM
+    LTEXT           "Subtotal", IDC_STATIC, 384, 84, 52, 8
+    LTEXT           "", IDC_F_SUBTOTAL, 384, 96, 56, 10, SS_ENDELLIPSIS
+    LTEXT           "", IDC_F_PESO_INFO, 112, 110, 328, 9, SS_ENDELLIPSIS
     PUSHBUTTON      "Agregar línea", IDC_F_AGREGAR, 444, 92, 52, 16
     PUSHBUTTON      "Quitar línea", IDC_F_QUITAR, 500, 92, 48, 16
 
@@ -155,10 +148,9 @@ BEGIN
     LTEXT           "Opcional: el saldo queda anotado como deuda.", IDC_STATIC, 186, 266, 178, 9
     LTEXT           "Observaciones:", IDC_STATIC, 14, 283, 84, 8
     EDITTEXT        IDC_F_OBS, 100, 280, 264, 14, ES_AUTOHSCROLL
-    PUSHBUTTON      "Guardar e imprimir", IDC_F_GUARDAR_IMP, 374, 222, 172, 22
-    PUSHBUTTON      "Guardar", IDC_F_GUARDAR, 374, 249, 84, 18
-    PUSHBUTTON      "Nuevo (limpiar)", IDC_F_LIMPIAR, 462, 249, 84, 18
-    PUSHBUTTON      "Informe del día", IDC_F_INFORME, 374, 272, 172, 18
+    PUSHBUTTON      "Guardar e imprimir", IDC_F_GUARDAR_IMP, 374, 224, 172, 26
+    PUSHBUTTON      "Guardar sin imprimir", IDC_F_GUARDAR, 374, 256, 172, 17
+    PUSHBUTTON      "Limpiar (empezar otro)", IDC_F_LIMPIAR, 374, 277, 172, 17
 END
 
 // =====================================================================  Facturas por cliente
@@ -383,11 +375,11 @@ BEGIN
 END
 
 // =====================================================================  Configuración
-IDD_PAG_CONFIG DIALOGEX 0, 0, 560, 316
+IDD_PAG_CONFIG DIALOGEX 0, 0, 560, 310
 STYLE ESTILO_PAGINA
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "Datos de la empresa (comprobantes y reportes)", IDC_STATIC, 6, 2, 268, 76
+    GROUPBOX        "Datos de la empresa (comprobantes y reportes)", IDC_STATIC, 6, 2, 268, 72
     LTEXT           "Nombre:", IDC_STATIC, 14, 17, 40, 8
     EDITTEXT        IDC_G_EMPRESA, 58, 15, 208, 14, ES_AUTOHSCROLL
     LTEXT           "RTN:", IDC_STATIC, 14, 35, 40, 8
@@ -397,25 +389,27 @@ BEGIN
     LTEXT           "Dirección:", IDC_STATIC, 14, 53, 40, 8
     EDITTEXT        IDC_G_DIRECCION, 58, 51, 208, 14, ES_AUTOHSCROLL
 
-    GROUPBOX        "Caja, numeración y tara", IDC_STATIC, 6, 82, 268, 108
-    LTEXT           "Saldo inicial de la caja (L):", IDC_STATIC, 14, 97, 100, 8
-    EDITTEXT        IDC_G_APERTURA, 116, 95, 70, 14, NUM
-    LTEXT           "Dinero en caja el primer día de uso (solo cuenta antes del primer cierre).", IDC_STATIC, 14, 112, 252, 9
-    LTEXT           "Primer No. de factura:", IDC_STATIC, 14, 128, 84, 8
-    EDITTEXT        IDC_G_NUMFAC, 100, 126, 40, 14, ES_NUMBER | ES_AUTOHSCROLL
-    LTEXT           "Primer No. de venta:", IDC_STATIC, 14, 146, 84, 8
-    EDITTEXT        IDC_G_NUMVEN, 100, 144, 40, 14, ES_NUMBER | ES_AUTOHSCROLL
-    LTEXT           "Alerta si en caja hay menos de (L):", IDC_STATIC, 148, 124, 120, 8
-    EDITTEXT        IDC_G_MINIMO, 148, 135, 70, 14, NUM
-    AUTOCHECKBOX    "Guardar en PDF los reportes de Excel", IDC_G_PDF, 14, 161, 250, 10
-    LTEXT           "Tara de un saco (lb):", IDC_STATIC, 14, 177, 84, 8
-    EDITTEXT        IDC_G_PESO_SACO, 100, 175, 40, 14, NUM
-    LTEXT           "Se resta por cada saco (se puede cambiar en cada línea).", IDC_STATIC, 146, 172, 124, 16
+    GROUPBOX        "Caja, numeración y tara", IDC_STATIC, 6, 78, 268, 130
+    LTEXT           "Saldo inicial de la caja (L):", IDC_STATIC, 14, 93, 120, 8
+    EDITTEXT        IDC_G_APERTURA, 140, 91, 70, 14, NUM
+    LTEXT           "Dinero en caja el primer día de uso (solo cuenta antes del primer cierre).", IDC_STATIC, 14, 107, 252, 9
+    LTEXT           "Alerta si en caja hay menos de (L):", IDC_STATIC, 14, 122, 124, 8
+    EDITTEXT        IDC_G_MINIMO, 140, 120, 70, 14, NUM
+    LTEXT           "Primer No. factura de uva (U-):", IDC_STATIC, 14, 140, 124, 8
+    EDITTEXT        IDC_G_NUMFAC, 140, 138, 44, 14, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Primer No. factura de pergamino (P-):", IDC_STATIC, 14, 156, 124, 8
+    EDITTEXT        IDC_G_NUMFAC_P, 140, 154, 44, 14, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Primer No. de venta:", IDC_STATIC, 14, 172, 124, 8
+    EDITTEXT        IDC_G_NUMVEN, 140, 170, 44, 14, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Tara de un saco (lb):", IDC_STATIC, 14, 188, 124, 8
+    EDITTEXT        IDC_G_PESO_SACO, 140, 186, 44, 14, NUM
+    LTEXT           "Se resta por cada saco; se puede cambiar en cada línea.", IDC_STATIC, 190, 183, 78, 20
 
-    GROUPBOX        "Archivos", IDC_STATIC, 6, 194, 268, 76
-    LTEXT           "", IDC_G_RUTA, 14, 206, 252, 36
-    PUSHBUTTON      "Respaldar base de datos...", IDC_G_RESPALDAR, 14, 247, 110, 16
-    PUSHBUTTON      "Abrir carpeta de datos", IDC_G_CARPETA, 128, 247, 96, 16
+    GROUPBOX        "Archivos y Google Drive", IDC_STATIC, 6, 212, 268, 68
+    LTEXT           "", IDC_G_RUTA, 14, 224, 252, 26
+    PUSHBUTTON      "Respaldar base de datos...", IDC_G_RESPALDAR, 14, 256, 98, 16
+    PUSHBUTTON      "Abrir carpeta de datos", IDC_G_CARPETA, 116, 256, 82, 16
+    PUSHBUTTON      "Google Drive...", IDC_G_NUBE, 202, 256, 64, 16
 
     GROUPBOX        "Recordatorio diario de deudas", IDC_STATIC, 280, 2, 274, 102
     LTEXT           "Avisar las deudas que vencen en los próximos", IDC_STATIC, 288, 17, 160, 8
@@ -429,29 +423,23 @@ BEGIN
     PUSHBUTTON      "Probar aviso", IDC_G_PROBAR, 426, 66, 64, 16
     LTEXT           "", IDC_G_AVISO_ESTADO, 288, 84, 258, 18
 
-    GROUPBOX        "Impresión y marca de agua", IDC_STATIC, 280, 108, 274, 92
+    GROUPBOX        "Impresión y documentos", IDC_STATIC, 280, 108, 274, 104
     LTEXT           "Impresora:", IDC_STATIC, 288, 123, 40, 8
     COMBOBOX        IDC_G_IMPRESORA, 330, 121, 216, 120, COMBO
     LTEXT           "Copias del comprobante:", IDC_STATIC, 288, 141, 90, 8
     EDITTEXT        IDC_G_COPIAS, 380, 139, 24, 14, ES_NUMBER | ES_AUTOHSCROLL
     PUSHBUTTON      "Imprimir página de prueba", IDC_G_PROBAR_IMP, 424, 138, 122, 16
     AUTOCHECKBOX    "Guardar PDF de cada comprobante en la carpeta del cliente", IDC_G_PDF_COMP, 288, 158, 258, 10
-    LTEXT           "Marca de agua:", IDC_STATIC, 288, 176, 56, 8
-    COMBOBOX        IDC_G_MARCA, 346, 174, 200, 80, COMBO
+    AUTOCHECKBOX    "Guardar en PDF los reportes de Excel", IDC_G_PDF, 288, 172, 258, 10
+    LTEXT           "Marca de agua:", IDC_STATIC, 288, 192, 56, 8
+    COMBOBOX        IDC_G_MARCA, 346, 190, 200, 80, COMBO
 
-    GROUPBOX        "Seguridad", IDC_STATIC, 280, 204, 274, 52
-    LTEXT           "Se pide usuario y contraseña al abrir. Anular, reabrir la caja o cambiar datos delicados pide la contraseña de un administrador.", IDC_STATIC, 288, 215, 258, 18
-    PUSHBUTTON      "Usuarios...", IDC_G_USUARIOS, 288, 236, 70, 16
-    PUSHBUTTON      "Cambiar mi contraseña...", IDC_G_CLAVE, 362, 236, 100, 16
+    GROUPBOX        "Seguridad", IDC_STATIC, 280, 216, 274, 64
+    LTEXT           "Se pide usuario y contraseña al abrir. Anular, reabrir la caja o cambiar datos delicados pide la contraseña de un administrador.", IDC_STATIC, 288, 228, 258, 18
+    PUSHBUTTON      "Usuarios...", IDC_G_USUARIOS, 288, 256, 70, 16
+    PUSHBUTTON      "Cambiar mi contraseña...", IDC_G_CLAVE, 362, 256, 100, 16
 
-    GROUPBOX        "Versiones de documentos y Google Drive", IDC_STATIC, 280, 258, 274, 54
-    LTEXT           "Plantillas de Excel:", IDC_STATIC, 288, 273, 72, 8
-    COMBOBOX        IDC_G_PLANTILLAS, 362, 271, 184, 120, COMBO
-    LTEXT           "Diseño del comprobante:", IDC_STATIC, 288, 293, 84, 8
-    COMBOBOX        IDC_G_DISENO, 374, 291, 100, 80, COMBO
-    PUSHBUTTON      "Google Drive...", IDC_G_NUBE, 478, 290, 68, 16
-
-    PUSHBUTTON      "Guardar configuración", IDC_G_GUARDAR, 6, 278, 110, 20
+    PUSHBUTTON      "Guardar configuración", IDC_G_GUARDAR, 6, 286, 110, 20
 END
 // =====================================================================  Diálogos modales
 IDD_SEL_CLIENTE DIALOGEX 0, 0, 520, 262

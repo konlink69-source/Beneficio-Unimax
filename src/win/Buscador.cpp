@@ -320,7 +320,7 @@ void BuscadorCliente::mostrarDatos() {
         ponerTexto(dlg_, idDatos_, "Escriba el nombre o el DNI en el buscador y elija el cliente de la lista.");
         ponerTexto(dlg_, idDeuda_, "");
         if (colorear_) {
-            colorear_(idNombre_, RGB(170, 158, 148));
+            colorear_(idNombre_, tema::TEXTO_SUAVE);
             colorear_(idDatos_, tema::TEXTO_SUAVE);
         }
         ShowWindow(GetDlgItem(dlg_, idCambiar_), SW_HIDE);

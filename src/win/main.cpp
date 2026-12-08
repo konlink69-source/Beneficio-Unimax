@@ -308,7 +308,7 @@ void pintarMarco(HWND h, HDC dc) {
             } else {
                 y += escala(10);
                 RECT rg{escala(24), y, menu - escala(12), y + escala(20)};
-                tema::texto(dc, it.grupo, rg, fGrupo, RGB(170, 155, 142), DT_LEFT | DT_VCENTER);
+                tema::texto(dc, it.grupo, rg, fGrupo, tema::TEXTO_SUAVE, DT_LEFT | DT_VCENTER);
                 y += escala(22);
             }
         }
@@ -374,7 +374,7 @@ void pintarMarco(HWND h, HDC dc) {
         g.zonas.push_back({rn, ZONA_NUBE});
         RECT rv{escala(24), r.bottom - escala(24), menu - escala(12), r.bottom - escala(6)};
         tema::texto(dc, "Versión " + std::to_string(VERSION_PROGRAMA), rv, fuente(std::max(7, tamanoLetra() - 2), false),
-                    RGB(175, 162, 150), DT_LEFT | DT_VCENTER);
+                    tema::TEXTO_SUAVE, DT_LEFT | DT_VCENTER);
     }
 }
 
@@ -482,7 +482,7 @@ bool crearContenido(HWND h) {
     return true;
 }
 
-// Menú completo (Archivo, Sesión, Ver, Nube, Ayuda) que se abre desde el nombre del usuario.
+// Menú completo (Archivo, Sesión, Nube, Ayuda) que se abre desde el nombre del usuario.
 void abrirMenuUsuario(HWND h, const RECT& zona) {
     if (!g.menuEmergente) {
         g.menu = LoadMenuW(App::instancia().hInst, MAKEINTRESOURCEW(IDR_MENU));
@@ -688,12 +688,6 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     ShowWindow(h, SW_SHOWMAXIMIZED);
                     InvalidateRect(h, nullptr, TRUE);
                     if (g.actual >= 0) mostrarPagina(g.actual);
-                    return 0;
-                case IDM_INFORME:
-                    verInformeDia(h, Fecha::hoy());
-                    return 0;
-                case IDM_RECORDATORIO:
-                    App::instancia().mostrarRecordatorio(h, true);
                     return 0;
                 case IDM_ACERCA:
                     acercaDe(h);

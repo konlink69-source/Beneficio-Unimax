@@ -45,16 +45,8 @@ struct Lienzo {
     void imagen(double x, double y, double ancho, double alto, const std::string& nombre);
 };
 
-// Diseños del comprobante. Cuando una actualización cambia el diseño, el anterior se conserva aquí
-// (con su número) y se puede seguir usando desde Configuración.
-struct DisenoDocumento {
-    int numero;
-    std::string nombre;
-};
-constexpr int DISENO_COMPROBANTE_ACTUAL = 2;
-std::vector<DisenoDocumento> disenosComprobante();
-Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, int marcaAgua,
-                         int diseno = DISENO_COMPROBANTE_ACTUAL);
+// Comprobante de compra (se ve en pantalla, se imprime y se guarda en PDF).
+Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, int marcaAgua);
 
 // Informe del día: libras y quintales de uva y pergamino (hoy, el mes y la cosecha).
 // Café en bodega por tipo (compras menos ventas) hasta una fecha.

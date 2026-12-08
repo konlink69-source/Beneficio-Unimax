@@ -2,6 +2,7 @@
 #include "core/Texto.h"
 #include "win/App.h"
 #include "core/Grafico.h"
+#include "core/Modelos.h"
 #include "win/Avisos.h"
 #include "win/Impresion.h"
 #include "win/Nube.h"
@@ -96,7 +97,8 @@ private:
         ponerTexto(h_, IDC_G_DIRECCION, r.config("EmpresaDireccion"));
         ponerTexto(h_, IDC_G_TELEFONO, r.config("EmpresaTelefono"));
         ponerTexto(h_, IDC_G_APERTURA, formatoMonto(parsearMonto(r.config("SaldoAperturaCaja", "0")).value_or(0)));
-        ponerTexto(h_, IDC_G_NUMFAC, std::to_string(r.configEntero("NumeroInicialFactura", 1)));
+        ponerTexto(h_, IDC_G_NUMFAC, std::to_string(r.numeroInicialFactura(CATEGORIA_UVA)));
+        ponerTexto(h_, IDC_G_NUMFAC_P, std::to_string(r.numeroInicialFactura(CATEGORIA_PERGAMINO)));
         ponerTexto(h_, IDC_G_NUMVEN, std::to_string(r.configEntero("NumeroInicialVenta", 1)));
         CheckDlgButton(h_, IDC_G_PDF, r.config("GuardarPdf", "0") == "1" ? BST_CHECKED : BST_UNCHECKED);
         ponerTexto(h_, IDC_G_DIAS, std::to_string(r.configEntero("DiasAnticipacion", 3)));
@@ -126,20 +128,6 @@ private:
         ponerTexto(h_, IDC_G_PESO_SACO, r.config("PesoSaco", "1"));
         CheckDlgButton(h_, IDC_G_PDF_COMP, r.config("GuardarPdfComprobante", "1") == "1" ? BST_CHECKED : BST_UNCHECKED);
         comboSeleccionar(h_, IDC_G_MARCA, App::instancia().marcaAgua());
-        // Versiones de documentos (las anteriores se conservan al actualizar).
-        versiones_ = App::instancia().versionesPlantillas();
-        SendDlgItemMessageW(h_, IDC_G_PLANTILLAS, CB_RESETCONTENT, 0, 0);
-        const std::string enUso = r.config("PlantillasEnUso");
-        int vSel = 0;
-        for (size_t i = 0; i < versiones_.size(); ++i) {
-            comboAgregar(h_, IDC_G_PLANTILLAS, versiones_[i].second, static_cast<LPARAM>(i));
-            if (versiones_[i].first == enUso) vSel = static_cast<int>(i);
-        }
-        comboSeleccionar(h_, IDC_G_PLANTILLAS, vSel);
-        SendDlgItemMessageW(h_, IDC_G_DISENO, CB_RESETCONTENT, 0, 0);
-        for (const auto& d : disenosComprobante()) comboAgregar(h_, IDC_G_DISENO, d.nombre, d.numero);
-        comboSeleccionar(h_, IDC_G_DISENO, r.configEntero("DisenoFactura", DISENO_COMPROBANTE_ACTUAL));
-
         ponerTexto(h_, IDC_G_RUTA, "Base de datos: " + U(App::instancia().rutas().baseDatos) +
                                        "\nComprobantes y reportes: " + U(App::instancia().rutas().documentos));
     }
@@ -147,12 +135,14 @@ private:
     void guardar() {
         const auto apertura = leerMonto(h_, IDC_G_APERTURA);
         const auto numFac = parsearDecimal(texto(h_, IDC_G_NUMFAC));
+        const auto numFacP = parsearDecimal(texto(h_, IDC_G_NUMFAC_P));
         const auto numVen = parsearDecimal(texto(h_, IDC_G_NUMVEN));
         const auto dias = parsearDecimal(texto(h_, IDC_G_DIAS));
         const std::string hora = recortar(texto(h_, IDC_G_HORA));
         if (recortar(texto(h_, IDC_G_EMPRESA)).empty()) return mostrarAviso(h_, "Escriba el nombre de la empresa.");
         if (!apertura || *apertura < 0) return mostrarAviso(h_, "El saldo inicial de la caja no es válido.");
-        if (!numFac || *numFac < 1) return mostrarAviso(h_, "El primer número de comprobante debe ser 1 o mayor.");
+        if (!numFac || *numFac < 1 || !numFacP || *numFacP < 1)
+            return mostrarAviso(h_, "El primer número de factura (de uva y de pergamino) debe ser 1 o mayor.");
         if (!numVen || *numVen < 1) return mostrarAviso(h_, "El primer número de venta debe ser 1 o mayor.");
         if (!dias || *dias < 0 || *dias > 60) return mostrarAviso(h_, "Los días de anticipación deben estar entre 0 y 60.");
         if (!horaValida(hora)) return mostrarAviso(h_, "La hora del aviso debe tener el formato HH:MM (por ejemplo 07:30).");
@@ -174,17 +164,14 @@ private:
             r.setConfig("EmpresaDireccion", recortar(texto(h_, IDC_G_DIRECCION)));
             r.setConfig("EmpresaTelefono", recortar(texto(h_, IDC_G_TELEFONO)));
             r.setConfig("SaldoAperturaCaja", formatoMonto(*apertura));
-            r.setConfig("NumeroInicialFactura", std::to_string(static_cast<long>(*numFac)));
+            r.setConfig("NumeroInicialFacturaUva", std::to_string(static_cast<long>(*numFac)));
+            r.setConfig("NumeroInicialFacturaPergamino", std::to_string(static_cast<long>(*numFacP)));
             r.setConfig("NumeroInicialVenta", std::to_string(static_cast<long>(*numVen)));
             r.setConfig("GuardarPdf", IsDlgButtonChecked(h_, IDC_G_PDF) == BST_CHECKED ? "1" : "0");
             r.setConfig("DiasAnticipacion", std::to_string(static_cast<long>(*dias)));
             r.setConfig("RecordatorioAlAbrir", IsDlgButtonChecked(h_, IDC_G_ALABRIR) == BST_CHECKED ? "1" : "0");
             r.setConfig("HoraAviso", hora);
             App::instancia().setConfigEquipo("Impresora", U(impresoraElegida()));
-            const LPARAM v = comboDato(h_, IDC_G_PLANTILLAS, 0);
-            r.setConfig("PlantillasEnUso",
-                        (v >= 0 && static_cast<size_t>(v) < versiones_.size()) ? versiones_[static_cast<size_t>(v)].first : "");
-            r.setConfig("DisenoFactura", std::to_string(comboDato(h_, IDC_G_DISENO, DISENO_COMPROBANTE_ACTUAL)));
             r.setConfig("CopiasComprobante", std::to_string(static_cast<long>(*copias)));
             r.setConfig("GuardarPdfComprobante", IsDlgButtonChecked(h_, IDC_G_PDF_COMP) == BST_CHECKED ? "1" : "0");
             r.setConfig("MarcaAgua", std::to_string(marca));
@@ -228,7 +215,6 @@ private:
     }
 
     std::vector<std::wstring> impresoras_;
-    std::vector<std::pair<std::string, std::string>> versiones_;
 };
 
 }  // namespace

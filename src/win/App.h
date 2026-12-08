@@ -62,8 +62,6 @@ public:
     Repositorio& repo() { return *repo_; }
     const Rutas& rutas() const { return rutas_; }
     std::wstring rutaPlantilla(const std::string& archivo) const;
-    // Versiones de plantillas disponibles: (carpeta relativa a Plantillas, nombre). "" = las actuales.
-    std::vector<std::pair<std::string, std::string>> versionesPlantillas() const;
     // Ajustes propios de esta computadora (no viajan a otras por Google Drive), p. ej. la impresora.
     std::string configEquipo(const std::string& clave, const std::string& defecto = "") const;
     void setConfigEquipo(const std::string& clave, const std::string& valor);

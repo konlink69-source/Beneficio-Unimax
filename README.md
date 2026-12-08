@@ -12,7 +12,7 @@ deudas con clientes y productores, caja diaria y ventas. Usa una base de datos *
 ## 1. Qué hace el programa (una sección por tarea)
 
 La ventana tiene una **barra café** arriba (logo, nombre de la sección, alertas, fecha y el usuario) y un
-**menú lateral** a la izquierda con las secciones. El menú completo (Archivo, Sesión, Ver, Nube y Ayuda) se
+**menú lateral** a la izquierda con las secciones. El menú completo (Archivo, Sesión, Nube y Ayuda) se
 abre haciendo clic en el **nombre del usuario**, arriba a la derecha. Abajo del menú lateral se ve el estado de
 **Google Drive**. En pantallas pequeñas (laptops) el menú lateral muestra solo los íconos; al pasar el ratón
 aparece el nombre. Todo se acomoda solo al tamaño de la ventana y de la pantalla.
@@ -27,8 +27,8 @@ Este año o Elegir fechas).
 | **Ingreso** | Al abrir se ven los **usuarios registrados como tarjetas**: se hace clic en el suyo y se escribe la contraseña (ver la sección 3). |
 | **Apertura de caja** | Al empezar el día el programa pide el **dinero con que abre la caja** y lo compara con lo que quedó en el cierre anterior (avisa si no coincide). |
 | **Inicio** | Panel con el resumen: café **uva** y **pergamino** comprado hoy (libras, quintales, lempiras, mes y cosecha), **dinero en caja** (en rojo si está bajo el mínimo), **deudas** (lo que nos deben y lo que debemos), gráfico de **compras por mes** de la cosecha, anillo con el reparto **por tipo de café**, **deudas que vencen pronto**, **café en bodega** (compras menos ventas, por tipo) y **mejores productores del mes**. Al hacer clic en una tarjeta se abre la sección correspondiente. |
-| **Comprobante de compra** | Se escribe el DNI del productor (si ya existe, aparece su nombre; si no, se registra al guardar). Se agregan líneas de café pesado: tipo, **peso bruto** (libras o quintales), **sacos**, **tara** (sacos × peso del saco, 1 lb por defecto, se puede corregir), **galones** (como dato) y precio por libra. Se paga el **peso neto** = bruto − tara. El programa calcula los subtotales, el total, lo **pagado en efectivo** y el **saldo** que queda debiendo el beneficio, con una fecha de pago opcional. En el campo DNI también se puede escribir el **nombre** y presionar Enter para buscarlo. **Guardar e imprimir** manda el comprobante directo a la impresora; **Guardar** lo muestra dentro del programa. |
-| **Informe del día** | Botón en *Comprobante de compra* (y en *Reportes* y el menú *Ver*): libras y quintales de **uva**, **pergamino húmedo** y **pergamino seco** por separado, del día, del mes y de la cosecha (desde el 1 de octubre). Se ve dentro del programa y se imprime. El **reporte general** (Excel) tiene una fila por día de la cosecha y se vuelve a crear con los datos al día. |
+| **Comprobante de compra** | Se escribe el DNI del productor (si ya existe, aparece su nombre; si no, se registra al guardar). Se agregan líneas de café pesado: tipo, **peso bruto** (libras o quintales), **sacos**, **tara** (sacos × peso del saco, 1 lb por defecto, se puede corregir) y precio por libra. Se paga el **peso neto** = bruto − tara. El programa calcula los subtotales, el total, lo **pagado en efectivo** y el **saldo** que queda debiendo el beneficio, con una fecha de pago opcional. En el campo DNI también se puede escribir el **nombre** y presionar Enter para buscarlo. **Guardar e imprimir** manda el comprobante directo a la impresora; **Guardar sin imprimir** lo muestra dentro del programa. |
+| **Informe del día** | En *Reportes* (o haciendo clic en las tarjetas de uva o pergamino del *Inicio*): libras y quintales de **uva**, **pergamino húmedo** y **pergamino seco** por separado, del día, del mes y de la cosecha (desde el 1 de octubre). Se ve dentro del programa y se imprime. El **reporte general** (Excel) tiene una fila por día de la cosecha y se vuelve a crear con los datos al día. |
 | **Facturas** | Una **carpeta por cliente** con todos sus comprobantes. Doble clic para **verlo dentro del programa** (sin Excel), imprimirlo, abrir su PDF o **anular** (devuelve el pago a la caja y anula el saldo pendiente). |
 | **Clientes** | Productores y compradores: nombre, DNI/RTN, teléfono, dirección. Muestra cuánto les debe el beneficio y cuánto le deben. Genera el **estado de cuenta** en Excel. |
 | **Precio del día** | Precio por libra de cada tipo de café para cada fecha. Se puede escribir por libra o por quintal (el otro se calcula solo). Se pone solo en los comprobantes del día y se puede cambiar en un comprobante en particular. |
@@ -36,7 +36,7 @@ Este año o Elegir fechas).
 | **Caja** | **Apertura** (dinero con que abre, comparado con el cierre anterior) + entradas − salidas = **debe haber en caja**. Muestra las entradas y salidas de la cuenta de **uva**, de **pergamino** y otras. Se escribe el **dinero contado** y se **cierra la caja**; lo contado pasa a ser el saldo inicial del día siguiente. Todas las compras, abonos, préstamos y ventas se anotan solos en la caja. |
 | **Ventas** | Venta de café a exportadoras u otros compradores (con cobro total o parcial). |
 | **Reportes** | Compras del período, ventas del período, caja por día, cierre de un día, deudas pendientes y estado de cuenta de un cliente (en Excel), informe del día y **café en bodega** (en pantalla e imprimible). |
-| **Configuración** | Datos de la empresa para los comprobantes, saldo inicial de caja, numeración, recordatorio diario, respaldo de la base de datos. |
+| **Configuración** | Datos de la empresa para los comprobantes, saldo inicial de caja, primer número de factura de uva y de pergamino (cada uno el suyo), recordatorio diario, impresora, respaldo de la base de datos y Google Drive. |
 
 **Recordatorio diario de deudas** de dos formas:
 1. **Al abrir el programa** (una vez al día) aparece una ventana con las deudas vencidas, las que vencen hoy y las que vencen pronto. También avisa si falta el precio del día o si quedó una caja sin cerrar.
@@ -73,7 +73,7 @@ Estas reglas salen de sus respuestas. Si alguna no es correcta, se puede cambiar
 
 - **País:** Honduras. Moneda: Lempiras (L).
 - **DNI:** 13 dígitos (`0801-1990-12345`). El programa revisa el formato: departamento 01–18 y año válido. También acepta **RTN de 14 dígitos** para empresas como las exportadoras.
-- **Peso:** el pago **siempre se calcula por libra**. Si se escribe en quintales, se convierte (**1 quintal = 100 libras**). Los **galones** se guardan solo como dato de referencia, porque primero se pesa y luego se calcula el precio.
+- **Peso:** el pago **siempre se calcula por libra**. Si se escribe en quintales, se convierte (**1 quintal = 100 libras**).
 - **Tara:** a cada línea se le resta el peso de los sacos (sacos × peso de un saco; 1 lb por defecto, se cambia en
   *Configuración*). Se puede escribir la tara a mano. Se paga el **peso neto** (bruto − tara).
 - **Descuento por humedad** (oreado / mojado): todavía no se aplica; queda pendiente para una próxima versión.
@@ -249,7 +249,8 @@ El permiso queda guardado en cada computadora, cifrado con la cuenta de Windows.
 6. Al final del día: contar el dinero → pestaña **Caja** → escribir el **dinero contado** → **Cerrar caja del día** → imprimir.
 
 El primer día de uso, escriba en *Configuración* el **saldo inicial de la caja** (el dinero que hay en caja
-ese día). Si ya tiene recibos en papel, escriba también el número que sigue al último.
+ese día). Si ya tiene recibos en papel, escriba también el número que sigue al último, uno para las facturas
+de uva (U-) y otro para las de pergamino (P-).
 
 ---
 
@@ -274,10 +275,8 @@ letras, columnas, agregar el logotipo, etc. Para que el programa siga sabiendo d
 | `ReporteGeneral.xlsx` | Reporte general de la cosecha |
 
 **Versiones anteriores:** cuando una actualización trae plantillas con otro estilo o estructura, las que usted
-tenía no se borran: se guardan en `Plantillas\Anteriores\Versión N (fecha)`. En *Configuración → Versiones de
-documentos* puede elegir seguir usando una versión anterior (*Plantillas de Excel*) y, cuando cambie el diseño
-del comprobante, el diseño anterior también queda para elegir (*Diseño del comprobante*). Los comprobantes ya
-guardados (PDF) nunca se modifican.
+tenía no se borran: se guardan como copia en `Plantillas\Anteriores\Versión N (fecha)`. El programa usa siempre
+las plantillas nuevas. Los comprobantes ya guardados (PDF) nunca se modifican.
 
 Las plantillas originales se generan con `python tools/generar_plantillas.py` (requiere `openpyxl`).
 

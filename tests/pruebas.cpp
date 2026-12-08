@@ -583,6 +583,16 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     CHECK(fl->vencimientoSaldo.has_value() && *fl->vencimientoSaldo == hoy.sumarDias(2));
     CHECK_EQ(repo.siguienteNumeroFactura(CATEGORIA_PERGAMINO), 101L);
     CHECK_EQ(repo.siguienteNumeroFactura(CATEGORIA_UVA), 100L);  // cada tipo con su numeración
+    // Cada cuenta puede empezar en su propio número; sin dato usa el número común de antes.
+    CHECK_EQ(repo.numeroInicialFactura(CATEGORIA_UVA), 100L);
+    repo.setConfig("NumeroInicialFacturaUva", "250");
+    repo.setConfig("NumeroInicialFacturaPergamino", "40");
+    CHECK_EQ(repo.siguienteNumeroFactura(CATEGORIA_UVA), 250L);
+    CHECK_EQ(repo.siguienteNumeroFactura(CATEGORIA_PERGAMINO), 101L);  // ya hay facturas más altas
+    repo.setConfig("NumeroInicialFacturaPergamino", "500");
+    CHECK_EQ(repo.siguienteNumeroFactura(CATEGORIA_PERGAMINO), 500L);
+    repo.setConfig("NumeroInicialFacturaUva", "100");
+    repo.setConfig("NumeroInicialFacturaPergamino", "100");
 
     // La deuda del beneficio con Juan quedó registrada.
     auto rd = repo.resumenDeudas(juan.id);

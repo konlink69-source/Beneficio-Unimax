@@ -19,11 +19,11 @@ constexpr COLORREF CAFE_CLARO = RGB(138, 90, 60);
 constexpr COLORREF CREMA = RGB(241, 234, 219);
 constexpr COLORREF SELECCION = RGB(246, 238, 226);
 constexpr COLORREF TEXTO = RGB(43, 33, 30);
-constexpr COLORREF TEXTO_SUAVE = RGB(125, 112, 103);
+constexpr COLORREF TEXTO_SUAVE = RGB(112, 99, 90);
 constexpr COLORREF VERDE = RGB(22, 135, 66);
 constexpr COLORREF ROJO = RGB(205, 55, 45);
 constexpr COLORREF VINO = RGB(155, 27, 48);
-constexpr COLORREF AMBAR = RGB(196, 120, 20);
+constexpr COLORREF AMBAR = RGB(168, 98, 10);
 
 // Inicio y fin de GDI+ (dibujo suavizado). Llamar al abrir y al cerrar el programa.
 void iniciar();

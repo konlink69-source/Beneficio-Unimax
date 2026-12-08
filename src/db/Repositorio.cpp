@@ -364,7 +364,13 @@ long Repositorio::siguienteNumeroFactura(int categoria) {
     s.pEntero(categoria == CATEGORIA_UVA ? CATEGORIA_UVA : CATEGORIA_PERGAMINO).ejecutar();
     long n = 0;
     if (s.siguiente()) n = s.entero(1);
-    return std::max(n + 1, configEntero("NumeroInicialFactura", 1));
+    return std::max(n + 1, numeroInicialFactura(categoria));
+}
+
+long Repositorio::numeroInicialFactura(int categoria) {
+    // Antes había un solo número de inicio para las dos cuentas: sirve de valor por defecto.
+    const long comun = configEntero("NumeroInicialFactura", 1);
+    return configEntero(categoria == CATEGORIA_UVA ? "NumeroInicialFacturaUva" : "NumeroInicialFacturaPergamino", comun);
 }
 
 long Repositorio::registrarFactura(Factura& f) {

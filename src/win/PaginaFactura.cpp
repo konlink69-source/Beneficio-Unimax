@@ -69,9 +69,6 @@ public:
                     actualizarNumero();
                 }
                 return true;
-            case IDC_F_INFORME:
-                verInformeDia(h_, Fecha::hoy());
-                return true;
             case IDC_F_UNIDAD:
                 if (codigo == CBN_SELCHANGE) actualizarSubtotal();
                 return true;
@@ -131,7 +128,7 @@ public:
         HWND foco = GetFocus();
         if (cliente_.tieneFoco()) {
             cliente_.alPresionarEnter();
-        } else if (foco == GetDlgItem(h_, IDC_F_CANTIDAD) || foco == GetDlgItem(h_, IDC_F_GALONES) ||
+        } else if (foco == GetDlgItem(h_, IDC_F_CANTIDAD) ||
                    foco == GetDlgItem(h_, IDC_F_PRECIO) || foco == GetDlgItem(h_, IDC_F_SACOS) ||
                    foco == GetDlgItem(h_, IDC_F_TARA)) {
             agregarLinea(true);
@@ -147,7 +144,6 @@ private:
         ponerTexto(h_, IDC_F_OBS, "");
         pagadoEditado_ = false;
         ponerTexto(h_, IDC_F_CANTIDAD, "");
-        ponerTexto(h_, IDC_F_GALONES, "");
         ponerTexto(h_, IDC_F_SACOS, "");
         taraEditada_ = false;
         ponerTaraAutomatica();
@@ -232,7 +228,6 @@ private:
         if (!hayPeso && !avisar) return true;
         const auto cantidad = leerDecimal(h_, IDC_F_CANTIDAD);
         const auto precio = leerDecimal(h_, IDC_F_PRECIO);
-        const auto galones = vacio(h_, IDC_F_GALONES) ? std::optional<double>(0.0) : leerDecimal(h_, IDC_F_GALONES);
         if (!cantidad || *cantidad <= 0) {
             mostrarAviso(h_, "Escriba el peso del café (en libras o quintales).");
             enfocar(h_, IDC_F_CANTIDAD);
@@ -241,11 +236,6 @@ private:
         if (!precio || *precio <= 0) {
             mostrarAviso(h_, "Escriba el precio por libra.");
             enfocar(h_, IDC_F_PRECIO);
-            return false;
-        }
-        if (!galones || *galones < 0) {
-            mostrarAviso(h_, "Los galones deben ser un número (o déjelos vacíos).");
-            enfocar(h_, IDC_F_GALONES);
             return false;
         }
         if (static_cast<int>(lineas_.size()) >= MAX_LINEAS_FACTURA) {
@@ -284,12 +274,10 @@ private:
         l.sacos = static_cast<int>(*sacos);
         l.tara = redondear(*tara, 2);
         l.libras = redondear(bruto - l.tara, 2);  // se paga el peso neto
-        l.galones = redondear(*galones, 2);
         l.precioLibra = redondear(*precio, 4);
         l.subtotal = calcularSubtotal(l.libras, l.precioLibra);
         lineas_.push_back(l);
         ponerTexto(h_, IDC_F_CANTIDAD, "");
-        ponerTexto(h_, IDC_F_GALONES, "");
         ponerTexto(h_, IDC_F_SACOS, "");
         taraEditada_ = false;
         ponerTaraAutomatica();

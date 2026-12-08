@@ -167,8 +167,8 @@ def factura():
     h.etiqueta("D8", "Teléfono:", alinear="right")
     h.campo("TELEFONO", "E8", combinar="E8:F8", borde=True)
 
-    h.encabezados_tabla(10, "A", ["Tipo de café", "Peso neto (lb)", "Quintales", "Galones", "Precio por libra", "Subtotal"])
-    formatos = [None, FMT_PESO, FMT_PESO, FMT_PESO, FMT_PRECIO, FMT_L]
+    h.encabezados_tabla(10, "A", ["Tipo de café", "Peso neto (lb)", "Quintales", "Sacos", "Precio por libra", "Subtotal"])
+    formatos = [None, FMT_PESO, FMT_PESO, "#,##0", FMT_PRECIO, FMT_L]
     for fila in range(11, 21):
         for i, fmt in enumerate(formatos):
             c = ws.cell(row=fila, column=i + 1)
@@ -181,7 +181,7 @@ def factura():
     h.texto("A21", "TOTALES", negrita=True, alinear="right")
     h.campo("TOTAL_LIBRAS", "B21", formato=FMT_PESO, negrita=True)
     h.campo("TOTAL_QUINTALES", "C21", formato=FMT_PESO, negrita=True)
-    h.campo("TOTAL_GALONES", "D21", formato=FMT_PESO, negrita=True)
+    h.campo("TOTAL_SACOS", "D21", formato="#,##0", negrita=True)
     h.etiqueta("E21", "TOTAL:", alinear="right")
     h.campo("TOTAL", "F21", formato=FMT_L, negrita=True, tam=12)
     for col in "ABCDEF":
@@ -191,8 +191,6 @@ def factura():
     # Peso bruto, sacos y tara (el pago es sobre el peso neto = bruto - tara).
     h.etiqueta("A22", "Peso bruto (lb):", alinear="right")
     h.campo("TOTAL_BRUTO", "B22", formato=FMT_PESO)
-    h.etiqueta("C22", "Sacos:", alinear="right")
-    h.campo("TOTAL_SACOS", "D22", formato="#,##0")
     h.etiqueta("E22", "Tara (lb):", alinear="right")
     h.campo("TOTAL_TARA", "F22", formato=FMT_PESO)
     h.etiqueta("D23", "Pagado en efectivo:", combinar="D23:E23", alinear="right")
@@ -214,7 +212,7 @@ def factura():
     h.texto("D32", "Entregado por (beneficio)", alinear="center", combinar="D32:F32").border = LINEA_FIRMA
     for col in "EF":
         ws[f"{col}32"].border = LINEA_FIRMA
-    h.texto("A34", "Pago calculado por peso en libras. 1 quintal = 100 libras. Los galones son un dato de referencia.",
+    h.texto("A34", "Pago calculado por peso neto en libras (bruto - tara). 1 quintal = 100 libras.",
             tam=8, color=GRIS, combinar="A34:F34", alinear="center")
     h.pagina()
     ws.print_area = "A1:F34"
@@ -355,7 +353,7 @@ def reporte_compras():
     h.campo("TOTAL_SALDO", "F8", formato=FMT_L, combinar="F8:G8", alinear="right")
 
     h.texto("C10", "RESUMEN POR TIPO DE CAFÉ", negrita=True, tam=12, color=CAFE)
-    h.encabezados_tabla(11, "C", ["Tipo de café", "Libras", "Quintales", "Galones", "Precio promedio / lb", "Monto"])
+    h.encabezados_tabla(11, "C", ["Tipo de café", "Libras", "Quintales", "Sacos", "Precio promedio / lb", "Monto"])
     for fila in range(12, 15):
         for col in "CDEFGH":
             ws[f"{col}{fila}"].border = BORDE
@@ -363,7 +361,7 @@ def reporte_compras():
 
     h.texto("A16", "DETALLE DE COMPRAS (no incluye comprobantes anulados)", negrita=True, tam=12, color=CAFE)
     h.encabezados_tabla(17, "A", ["Comprobante", "Fecha", "Productor", "DNI / RTN", "Tipo de café", "Libras",
-                                  "Quintales", "Galones", "Precio / lb", "Subtotal"])
+                                  "Quintales", "Sacos", "Precio / lb", "Subtotal"])
     h.nombre("DETALLE", "A18")
     h.pagina(horizontal=True, titulos="17:17")
     return wb
