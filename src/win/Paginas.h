@@ -75,6 +75,15 @@ private:
     };
     void guardarDiseno();
     void escalar(int ancho, int alto);
+    // Si la ventana es más chica que el mínimo de la pestaña, aparecen barras de desplazamiento.
+    void ajustarTamano(int ancho, int alto);
+    void desplazarA(int x, int y);
+    void desplazarCon(int barra, int accion);
+    void asegurarVisible(HWND control);
+    POINT desplazamiento_{0, 0};  // cuánto se ha desplazado el contenido (px)
+    SIZE contenido_{0, 0};        // tamaño del contenido (puede ser mayor que la ventana)
+    SIZE cliente_{0, 0};          // área visible
+    int ajustando_ = 0;
     std::vector<Original> originales_;
     SIZE tamanoDiseno_{0, 0};
     double escalaActual_ = 1.0;
