@@ -372,6 +372,14 @@ private:
         if (f.saldo > 0)
             pregunta += "\nSaldo que queda debiendo el beneficio: " + formatoLempiras(f.saldo) +
                         (f.vencimientoSaldo ? " (pagar el " + f.vencimientoSaldo->texto() + ")" : std::string(" (sin fecha)"));
+        if (f.pagado > 0 && f.fecha == Fecha::hoy()) {
+            App::instancia().actualizarCaja();
+            const Centavos enCaja = App::instancia().saldoCaja();
+            if (f.pagado > enCaja)
+                pregunta += "\n\n¡ATENCIÓN! En caja solo hay " + formatoLempiras(enCaja) +
+                            ". Si el dinero viene de otro lado (banco, dueño), regístrelo primero en Caja > "
+                            "\"Entrada / salida manual\" para que la caja no quede en negativo.";
+        }
         if (!confirmar(h_, pregunta)) return;
         if (!intentar(h_, [&] { repo().registrarFactura(f); })) return;
         const std::string numero = f.numeroTexto();

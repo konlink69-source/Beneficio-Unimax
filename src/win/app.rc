@@ -390,7 +390,7 @@ BEGIN
     LTEXT           "Cuenta:", IDC_STATIC, 330, 20, 30, 8
     COMBOBOX        IDC_R_CUENTA, 362, 17, 120, 60, COMBO
     PUSHBUTTON      "Compras del período", IDC_R_COMPRAS, 6, 48, 136, 21
-    LTEXT           "Comprobantes de compra con libras, quintales, galones y montos por tipo de café.", IDC_STATIC, 150, 54, 404, 9
+    LTEXT           "Comprobantes de compra con sacos, libras, quintales y montos por tipo de café.", IDC_STATIC, 150, 54, 404, 9
     PUSHBUTTON      "Ventas del período", IDC_R_VENTAS, 6, 73, 136, 21
     LTEXT           "Ventas de café a compradores, con lo cobrado y lo que queda por cobrar.", IDC_STATIC, 150, 79, 404, 9
     PUSHBUTTON      "Caja por día (período)", IDC_R_CAJA, 6, 98, 136, 21
@@ -440,7 +440,7 @@ BEGIN
     EDITTEXT        IDC_G_NUMVEN, 140, 170, 44, 14, ES_NUMBER | ES_AUTOHSCROLL
     LTEXT           "Tara de un saco (lb):", IDC_STATIC, 14, 188, 124, 8
     EDITTEXT        IDC_G_PESO_SACO, 140, 186, 44, 14, NUM
-    LTEXT           "Se resta por cada saco; se puede cambiar en cada línea.", IDC_STATIC, 190, 183, 78, 20
+    LTEXT           "Por saco; se cambia en cada línea.", IDC_STATIC, 190, 183, 78, 20
 
     GROUPBOX        "Archivos y Google Drive", IDC_STATIC, 6, 212, 268, 68
     LTEXT           "", IDC_G_RUTA, 14, 224, 252, 26

@@ -284,7 +284,8 @@ void pintarMarco(HWND h, HDC dc) {
         x -= ancho + escala(16);
     }
     if (App::instancia().cajaBaja())
-        x -= chip(dc, x, cy, "Caja baja: " + formatoLempiras(App::instancia().saldoCaja()), tema::ROJO, RGB(255, 255, 255),
+        x -= chip(dc, x, cy, std::string(App::instancia().saldoCaja() < 0 ? "Caja en negativo: " : "Caja baja: ") +
+                                formatoLempiras(App::instancia().saldoCaja()), tema::ROJO, RGB(255, 255, 255),
                   ZONA_CAJA) + escala(8);
     if (Nube::instancia().soloConsulta())
         x -= chip(dc, x, cy, "SOLO CONSULTA", tema::AMBAR, RGB(255, 255, 255), ZONA_CONSULTA) + escala(8);

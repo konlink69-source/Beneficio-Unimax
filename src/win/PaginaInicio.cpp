@@ -215,7 +215,8 @@ private:
             const bool baja = saldoCaja_ < minimo_;
             indicador(dc, r, Z_CAJA, "Caja", caja_.cierre ? "Cerrada con" : "Hay en caja", formatoLempiras(saldoCaja_),
                       baja ? tema::ROJO : tema::VERDE,
-                      baja ? "¡Caja baja! El mínimo es " + formatoLempiras(minimo_) : "Mínimo " + formatoLempiras(minimo_),
+                      saldoCaja_ < 0 ? std::string("¡En negativo! Registre la entrada de dinero en Caja.")
+                      : baja ? "¡Caja baja! El mínimo es " + formatoLempiras(minimo_) : "Mínimo " + formatoLempiras(minimo_),
                       {{"Inicial", formatoLempiras(caja_.saldoInicial)},
                        {"Entradas", formatoLempiras(caja_.ingresos), tema::VERDE},
                        {"Salidas", formatoLempiras(caja_.egresos), tema::ROJO}});

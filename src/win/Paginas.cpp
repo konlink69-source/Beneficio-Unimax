@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "win/App.h"
 #include "win/Tema.h"
@@ -82,7 +83,6 @@ void Pagina::escalar(int ancho, int alto) {
     ex = std::max(0.85, std::min(ex, e * 1.9));
     ey = std::max(0.85, std::min(ey, e * 1.6));
     if (std::abs(ex - escalaX_) < 0.005 && std::abs(ey - escalaY_) < 0.005 && std::abs(e - escalaActual_) < 0.005) return;
-    const double cambioX = ex / escalaX_;
     HDWP posiciones = BeginDeferWindowPos(static_cast<int>(originales_.size()));
     for (const auto& o : originales_) {
         const int x = static_cast<int>(o.rect.left * ex) - desplazamiento_.x;
@@ -96,13 +96,6 @@ void Pagina::escalar(int ancho, int alto) {
         if (posiciones)
             posiciones = DeferWindowPos(posiciones, o.control, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
         if (o.tieneLetra) SendMessageW(o.control, WM_SETFONT, reinterpret_cast<WPARAM>(letraEscalada(o.letra, e)), FALSE);
-        // Columnas de las tablas en proporción.
-        if (o.tabla) {
-            HWND encabezado = ListView_GetHeader(o.control);
-            const int columnas = encabezado ? Header_GetItemCount(encabezado) : 0;
-            for (int i = 0; i < columnas; ++i)
-                ListView_SetColumnWidth(o.control, i, static_cast<int>(ListView_GetColumnWidth(o.control, i) * cambioX));
-        }
     }
     if (posiciones) EndDeferWindowPos(posiciones);
     escalaActual_ = e;
@@ -135,6 +128,8 @@ void Pagina::ajustarTamano(int ancho, int alto) {
     if (x != desplazamiento_.x || y != desplazamiento_.y) desplazarA(x, y);
     escalar(contenido_.cx, contenido_.cy);
     alRedimensionar(contenido_.cx, contenido_.cy);
+    for (const auto& o : originales_)
+        if (o.tabla) ajustarColumnas(o.control);
     // Las barras se muestran solas si el contenido es mayor que la ventana (puede llegar otro WM_SIZE).
     if (ajustando_ < 4) {
         // Mostrar u ocultar una barra cambia el área visible y llega otro WM_SIZE (que ya deja todo
@@ -216,6 +211,32 @@ void Pagina::asegurarVisible(HWND control) {
     desplazarA(x, y);
 }
 
+// Reparte el ancho de la tabla entre sus columnas (en la misma proporción), para que todas se vean
+// sin barra horizontal: así los montos, que van al final, nunca quedan escondidos.
+void Pagina::ajustarColumnas(HWND tabla) {
+    HWND encabezado = ListView_GetHeader(tabla);
+    const int n = encabezado ? Header_GetItemCount(encabezado) : 0;
+    if (n <= 0) return;
+    RECT r;
+    GetClientRect(tabla, &r);
+    // Se deja el espacio de la barra vertical aunque no se vea (aparece al llenarse la tabla).
+    const int disponible = static_cast<int>(r.right) - ((GetWindowLongW(tabla, GWL_STYLE) & WS_VSCROLL)
+                                                            ? 0
+                                                            : GetSystemMetrics(SM_CXVSCROLL)) - 2;
+    if (disponible < n * 20) return;
+    std::vector<int> anchos(static_cast<size_t>(n));
+    double total = 0;
+    for (int i = 0; i < n; ++i) total += anchos[static_cast<size_t>(i)] = std::max(1, ListView_GetColumnWidth(tabla, i));
+    if (std::abs(total - disponible) < 2) return;
+    int usado = 0;
+    for (int i = 0; i < n; ++i) {
+        const int w = i == n - 1 ? disponible - usado
+                                 : std::max(24, static_cast<int>(anchos[static_cast<size_t>(i)] * disponible / total));
+        ListView_SetColumnWidth(tabla, i, std::max(24, w));
+        usado += w;
+    }
+}
+
 void Pagina::alRedimensionar(int ancho, int alto) {
     if (controlEstirable_) estirar(controlEstirable_, ancho, alto, true, true);
 }
@@ -229,9 +250,17 @@ void Pagina::estirar(int id, int ancho, int alto, bool horizontal, bool vertical
     // Posición dentro del contenido (sin el desplazamiento de las barras).
     const int izquierda = static_cast<int>(r.left + desplazamiento_.x);
     const int arriba = static_cast<int>(r.top + desplazamiento_.y);
-    const int margen = izquierda;
-    const int w = horizontal ? std::max(120, ancho - izquierda - margen) : static_cast<int>(r.right - r.left);
-    const int h = vertical ? std::max(80, alto - arriba - margen) : static_cast<int>(r.bottom - r.top);
+    // Se deja a la derecha y abajo el mismo margen que tiene en el diseño (no el de la izquierda: una
+    // tabla que empieza a la mitad de la pestaña quedaba con la mitad del ancho).
+    int margenDerecho = izquierda, margenAbajo = izquierda;
+    for (const auto& o : originales_) {
+        if (o.control != c) continue;
+        margenDerecho = static_cast<int>((tamanoDiseno_.cx - o.rect.right) * escalaX_);
+        margenAbajo = static_cast<int>((tamanoDiseno_.cy - o.rect.bottom) * escalaY_);
+        break;
+    }
+    const int w = horizontal ? std::max(120, ancho - izquierda - margenDerecho) : static_cast<int>(r.right - r.left);
+    const int h = vertical ? std::max(80, alto - arriba - margenAbajo) : static_cast<int>(r.bottom - r.top);
     SetWindowPos(c, nullptr, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 

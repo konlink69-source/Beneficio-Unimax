@@ -78,6 +78,7 @@ private:
     // Si la ventana es más chica que el mínimo de la pestaña, aparecen barras de desplazamiento.
     void ajustarTamano(int ancho, int alto);
     void desplazarA(int x, int y);
+    void ajustarColumnas(HWND tabla);
     void desplazarCon(int barra, int accion);
     void asegurarVisible(HWND control);
     POINT desplazamiento_{0, 0};  // cuánto se ha desplazado el contenido (px)
