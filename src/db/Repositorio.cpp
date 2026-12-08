@@ -385,10 +385,17 @@ long Repositorio::registrarFactura(Factura& f) {
     if (f.pagado > 0) exigirCajaAbierta(f.fecha, "registrar un comprobante con pago en efectivo");
 
     db::Transaccion tx(c_);
+    insertarFactura(f, *cliente);
+    tx.confirmar();
+    return f.id;
+}
+
+// Guarda un comprobante ya validado, con su deuda y su pago en caja (dentro de la transacción de quien llama).
+void Repositorio::insertarFactura(Factura& f, const Cliente& cliente) {
     f.numero = siguienteNumeroFactura(f.categoria);
     f.hora = horaActual();
-    f.clienteNombre = cliente->nombre;
-    f.clienteDni = cliente->dni;
+    f.clienteNombre = cliente.nombre;
+    f.clienteDni = cliente.dni;
     f.anulada = false;
     f.observaciones = recortar(f.observaciones);
     c_.preparar(
@@ -437,9 +444,7 @@ long Repositorio::registrarFactura(Factura& f) {
         insertarDeuda(d);
     }
     if (f.pagado > 0)
-        insertarMovimiento(f.categoria, f.fecha, TipoMovimiento::Egreso, "COMPRA", "Pago de café a " + cliente->nombre, ref, f.pagado);
-    tx.confirmar();
-    return f.id;
+        insertarMovimiento(f.categoria, f.fecha, TipoMovimiento::Egreso, "COMPRA", "Pago de café a " + cliente.nombre, ref, f.pagado);
 }
 
 std::optional<Factura> Repositorio::facturaPorId(long id) {
@@ -494,7 +499,213 @@ Inventario Repositorio::inventario(const Fecha& hasta) {
             if (t >= 1 && t <= NUM_TIPOS_CAFE) inv.vendido[t] = s.decimal(2);
         }
     }
+    // Depósitos: lo recibido menos lo que ya se vendió (facturas no anuladas) hasta esa fecha.
+    {
+        auto s = c_.preparar(
+            "SELECT TipoCafeId, SUM(Libras) FROM Depositos WHERE Anulado = 0 AND Fecha <= ? GROUP BY TipoCafeId");
+        s.pFecha(hasta).ejecutar();
+        while (s.siguiente()) {
+            const long t = s.entero(1);
+            if (t >= 1 && t <= NUM_TIPOS_CAFE) inv.enDeposito[t] += s.decimal(2);
+        }
+    }
+    {
+        auto s = c_.preparar(
+            "SELECT d.TipoCafeId, SUM(l.Libras) FROM (LiquidacionesDeposito AS l INNER JOIN Depositos AS d ON "
+            "l.DepositoId = d.Id) INNER JOIN Facturas AS f ON l.FacturaId = f.Id "
+            "WHERE f.Anulada = 0 AND d.Anulado = 0 AND f.Fecha <= ? GROUP BY d.TipoCafeId");
+        s.pFecha(hasta).ejecutar();
+        while (s.siguiente()) {
+            const long t = s.entero(1);
+            if (t >= 1 && t <= NUM_TIPOS_CAFE) inv.enDeposito[t] -= s.decimal(2);
+        }
+    }
+    for (int t = 1; t <= NUM_TIPOS_CAFE; ++t) inv.enDeposito[t] = std::max(0.0, redondear(inv.enDeposito[t], 2));
     return inv;
+}
+
+// ================================================================ Depósitos
+namespace {
+const char* const SELECT_DEPOSITO =
+    "SELECT d.Id, d.Numero, d.Fecha, d.HoraRegistro, d.ClienteId, c.Nombre, c.DNI, d.TipoCafeId, d.Libras, d.Sacos, "
+    "d.Tara, d.Observaciones, d.Anulado, d.Usuario, "
+    "(SELECT SUM(l.Libras) FROM LiquidacionesDeposito AS l INNER JOIN Facturas AS f ON l.FacturaId = f.Id "
+    "WHERE l.DepositoId = d.Id AND f.Anulada = 0) "
+    "FROM Depositos AS d INNER JOIN Clientes AS c ON d.ClienteId = c.Id";
+
+Deposito leerDeposito(const Sentencia& s) {
+    Deposito d;
+    d.id = s.entero(1);
+    d.numero = s.entero(2);
+    d.fecha = s.fecha(3).value_or(Fecha());
+    d.hora = s.texto(4);
+    d.clienteId = s.entero(5);
+    d.clienteNombre = s.texto(6);
+    d.clienteDni = s.texto(7);
+    d.tipoCafe = static_cast<int>(s.entero(8));
+    d.libras = s.decimal(9);
+    d.sacos = static_cast<int>(s.entero(10));
+    d.tara = s.decimal(11);
+    d.observaciones = s.texto(12);
+    d.anulado = s.entero(13) != 0;
+    d.usuario = s.texto(14);
+    d.librasVendidas = redondear(s.decimal(15), 2);
+    return d;
+}
+}  // namespace
+
+long Repositorio::siguienteNumeroDeposito() {
+    auto s = c_.preparar("SELECT MAX(Numero) FROM Depositos");
+    s.ejecutar();
+    long n = 0;
+    if (s.siguiente()) n = s.entero(1);
+    return std::max(n + 1, configEntero("NumeroInicialDeposito", 1));
+}
+
+long Repositorio::registrarDeposito(Deposito& d) {
+    if (!d.fecha.valida()) throw ErrorNegocio("La fecha no es válida.");
+    if (d.tipoCafe < 1 || d.tipoCafe > NUM_TIPOS_CAFE) throw ErrorNegocio("Elija el tipo de café.");
+    d.libras = redondear(d.libras, 2);
+    d.tara = redondear(d.tara, 2);
+    if (d.libras <= 0) throw ErrorNegocio("Escriba el peso del café que deja en depósito.");
+    if (d.tara < 0) throw ErrorNegocio("La tara no puede ser negativa.");
+    if (d.sacos < 0) throw ErrorNegocio("Los sacos no pueden ser negativos.");
+    const auto cliente = clientePorId(d.clienteId);
+    if (!cliente) throw ErrorNegocio("El cliente seleccionado no existe.");
+    d.observaciones = recortar(d.observaciones);
+
+    db::Transaccion tx(c_);
+    d.numero = siguienteNumeroDeposito();
+    d.hora = horaActual();
+    d.clienteNombre = cliente->nombre;
+    d.clienteDni = cliente->dni;
+    d.anulado = false;
+    d.librasVendidas = 0;
+    c_.preparar(
+          "INSERT INTO Depositos (Numero, Fecha, HoraRegistro, ClienteId, TipoCafeId, Libras, Sacos, Tara, Observaciones, "
+          "Anulado, Usuario) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)")
+        .pEntero(d.numero)
+        .pFecha(d.fecha)
+        .pTexto(d.hora)
+        .pEntero(d.clienteId)
+        .pEntero(d.tipoCafe)
+        .pDecimal(d.libras)
+        .pEntero(d.sacos)
+        .pDecimal(d.tara)
+        .pTexto(d.observaciones)
+        .pTexto(usuario_)
+        .ejecutar();
+    d.id = ultimoId();
+    d.usuario = usuario_;
+    tx.confirmar();
+    return d.id;
+}
+
+std::optional<Deposito> Repositorio::depositoPorId(long id) {
+    auto s = c_.preparar(std::string(SELECT_DEPOSITO) + " WHERE d.Id = ?");
+    s.pEntero(id).ejecutar();
+    if (!s.siguiente()) return std::nullopt;
+    return leerDeposito(s);
+}
+
+std::vector<Deposito> Repositorio::depositos(bool soloPendientes, long clienteId) {
+    std::string sql = SELECT_DEPOSITO;
+    if (clienteId) sql += " WHERE d.ClienteId = ?";
+    sql += " ORDER BY d.Numero DESC";
+    auto s = c_.preparar(sql);
+    if (clienteId) s.pEntero(clienteId);
+    s.ejecutar();
+    std::vector<Deposito> r;
+    while (s.siguiente()) {
+        Deposito d = leerDeposito(s);
+        if (!soloPendientes || d.pendiente()) r.push_back(d);
+    }
+    return r;
+}
+
+std::vector<LiquidacionDeposito> Repositorio::liquidaciones(long depositoId) {
+    auto s = c_.preparar(
+        "SELECT l.Id, l.DepositoId, l.FacturaId, f.Categoria, f.Numero, f.Fecha, l.Libras, f.Total, f.Anulada "
+        "FROM LiquidacionesDeposito AS l INNER JOIN Facturas AS f ON l.FacturaId = f.Id "
+        "WHERE l.DepositoId = ? ORDER BY l.Id");
+    s.pEntero(depositoId).ejecutar();
+    std::vector<LiquidacionDeposito> r;
+    while (s.siguiente()) {
+        LiquidacionDeposito l;
+        l.id = s.entero(1);
+        l.depositoId = s.entero(2);
+        l.facturaId = s.entero(3);
+        l.facturaNumero = numeroFactura(static_cast<int>(s.entero(4)), s.entero(5));
+        l.fecha = s.fecha(6).value_or(Fecha());
+        l.libras = s.decimal(7);
+        l.total = s.dinero(8);
+        l.anulada = s.entero(9) != 0;
+        l.precioLibra = l.libras > 0 ? redondear(aLempiras(l.total) / l.libras, 4) : 0;
+        r.push_back(l);
+    }
+    return r;
+}
+
+long Repositorio::liquidarDeposito(long depositoId, const Fecha& fecha, double libras, double precioLibra, Centavos pagado,
+                                   const std::optional<Fecha>& vencimiento, const std::string& observaciones) {
+    const auto d = depositoPorId(depositoId);
+    if (!d) throw ErrorNegocio("El depósito no existe.");
+    if (d->anulado) throw ErrorNegocio("El depósito " + d->numeroTexto() + " está anulado.");
+    libras = redondear(libras, 2);
+    if (libras <= 0) throw ErrorNegocio("Escriba cuántas libras del depósito se venden.");
+    const double quedan = d->librasPendientes();
+    if (libras > quedan + 0.001)
+        throw ErrorNegocio("En el depósito " + d->numeroTexto() + " solo quedan " + formatoDecimal(quedan, 2) + " lb (" +
+                           formatoDecimal(aQuintales(quedan), 2) + " qq).");
+    if (fecha < d->fecha) throw ErrorNegocio("La venta no puede tener fecha anterior al depósito.");
+    const auto cliente = clientePorId(d->clienteId);
+    if (!cliente) throw ErrorNegocio("El cliente del depósito no existe.");
+
+    Factura f;
+    f.clienteId = d->clienteId;
+    f.fecha = fecha;
+    f.pagado = pagado;
+    f.vencimientoSaldo = vencimiento;
+    LineaFactura l;
+    l.tipoCafe = d->tipoCafe;
+    l.libras = libras;
+    l.precioLibra = precioLibra;
+    f.lineas.push_back(l);
+    const std::string obs = recortar(observaciones);
+    f.observaciones = "Venta de café en depósito " + d->numeroTexto() + (obs.empty() ? "" : ". " + obs);
+    if (f.observaciones.size() > 255) f.observaciones.resize(255);
+    recalcularFactura(f);
+    const std::string error = validarFactura(f);
+    if (!error.empty()) throw ErrorNegocio(error);
+    if (f.saldo > 0 && f.vencimientoSaldo && *f.vencimientoSaldo < f.fecha)
+        throw ErrorNegocio("La fecha de pago del saldo no puede ser anterior a la fecha de la venta.");
+    if (f.saldo <= 0) f.vencimientoSaldo.reset();
+    if (f.pagado > 0) exigirCajaAbierta(f.fecha, "pagar café en depósito");
+
+    db::Transaccion tx(c_);
+    insertarFactura(f, *cliente);
+    c_.preparar("INSERT INTO LiquidacionesDeposito (DepositoId, FacturaId, Libras) VALUES (?, ?, ?)")
+        .pEntero(depositoId)
+        .pEntero(f.id)
+        .pDecimal(libras)
+        .ejecutar();
+    tx.confirmar();
+    return f.id;
+}
+
+void Repositorio::anularDeposito(long id, const std::string& motivo, const Fecha& hoy) {
+    const auto d = depositoPorId(id);
+    if (!d) throw ErrorNegocio("El depósito no existe.");
+    if (d->anulado) throw ErrorNegocio("El depósito " + d->numeroTexto() + " ya está anulado.");
+    if (recortar(motivo).empty()) throw ErrorNegocio("Escriba el motivo de la anulación.");
+    if (d->librasVendidas > 0)
+        throw ErrorNegocio("El depósito " + d->numeroTexto() +
+                           " ya tiene café vendido. Para anularlo, anule primero esas facturas en la pestaña Facturas.");
+    c_.preparar("UPDATE Depositos SET Anulado = 1, FechaAnulacion = ?, MotivoAnulacion = ? WHERE Id = ?")
+        .pFecha(hoy)
+        .pTexto(recortar(motivo))
+        .pEntero(id)
+        .ejecutar();
 }
 
 std::vector<FilaCompra> Repositorio::detalleCompras(const Fecha& desde, const Fecha& hasta) {

@@ -411,7 +411,14 @@ private:
             y = rl.bottom + px(6);
         }
         RECT rp{r.left + pad, r.bottom - px(10) - altoLb, r.right - pad, r.bottom - px(10)};
-        if (rp.top > y) tema::texto(dc, "Compras menos ventas registradas", rp, f(0.85, false), tema::TEXTO_SUAVE);
+        if (rp.top > y) {
+            if (inventario_.totalDeposito() > 0.005)
+                tema::texto(dc, "+ " + formatoDecimal(aQuintales(inventario_.totalDeposito()), 2) +
+                                    " qq de productores en depósito",
+                            rp, f(0.85, true), tema::CAFE_CLARO);
+            else
+                tema::texto(dc, "Compras menos ventas registradas", rp, f(0.85, false), tema::TEXTO_SUAVE);
+        }
     }
 
     void productores(HDC dc, const RECT& r) {

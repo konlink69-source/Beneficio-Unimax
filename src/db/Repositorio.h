@@ -90,6 +90,20 @@ public:
     Inventario inventario(const Fecha& hasta);
     void anularFactura(long id, const std::string& motivo, const Fecha& hoy);
 
+    // ------------------------------------------------ Depósitos (café guardado del productor)
+    long siguienteNumeroDeposito();
+    long registrarDeposito(Deposito& d);  // no mueve la caja
+    std::optional<Deposito> depositoPorId(long id);
+    // Más recientes primero. "soloPendientes" = con café sin vender. clienteId = 0: todos los clientes.
+    std::vector<Deposito> depositos(bool soloPendientes, long clienteId = 0);
+    std::vector<LiquidacionDeposito> liquidaciones(long depositoId);
+    // Vende "libras" del depósito al precio dado: hace una factura normal (U- o P-) que paga "pagado"
+    // en efectivo y deja el resto como deuda. Devuelve el Id de la factura.
+    long liquidarDeposito(long depositoId, const Fecha& fecha, double libras, double precioLibra, Centavos pagado,
+                          const std::optional<Fecha>& vencimiento, const std::string& observaciones);
+    // Solo si no tiene ventas activas.
+    void anularDeposito(long id, const std::string& motivo, const Fecha& hoy);
+
     // ------------------------------------------------ Ventas
     long siguienteNumeroVenta();
     long registrarVenta(Venta& v);
@@ -134,6 +148,7 @@ private:
     long insertarMovimiento(int categoria, const Fecha& f, TipoMovimiento t, const std::string& origen, const std::string& concepto,
                             const std::string& referencia, Centavos monto);
     long insertarDeuda(const Deuda& d);
+    void insertarFactura(Factura& f, const Cliente& cliente);
     int abonosActivos(long deudaId);
     std::optional<Deuda> deudaDeComprobante(const char* columna, long id);
     std::pair<Centavos, Centavos> sumarMovimientos(const std::string& condicion, const std::vector<Fecha>& fechas);

@@ -114,6 +114,46 @@ ResumenDia sumarResumenes(const std::vector<ResumenDia>& dias);
 // Inicio de la cosecha cafetalera (1 de octubre) que contiene la fecha.
 Fecha inicioCosecha(const Fecha& f);
 
+// ---------------------------------------------------------------- Depósitos
+// Café que el productor deja guardado en el beneficio, sin venderlo, esperando un mejor precio.
+// No se paga ni mueve la caja. Cuando el productor decide vender (todo o una parte) se hace una
+// factura normal (U- o P-) con el precio de ese día.
+struct Deposito {
+    long id = 0;
+    long numero = 0;
+    Fecha fecha;
+    std::string hora;
+    long clienteId = 0;
+    std::string clienteNombre;
+    std::string clienteDni;
+    int tipoCafe = CAFE_SECO;
+    double libras = 0;  // peso NETO guardado (bruto - tara)
+    int sacos = 0;
+    double tara = 0;
+    std::string observaciones;
+    bool anulado = false;
+    std::string usuario;
+    double librasVendidas = 0;  // en facturas no anuladas
+
+    std::string numeroTexto() const;  // "D-000001"
+    double bruto() const { return libras + tara; }
+    double librasPendientes() const;
+    bool pendiente() const { return !anulado && librasPendientes() > 0; }
+};
+
+// Una venta (liquidación) de café en depósito: la factura que se hizo y cuántas libras salieron.
+struct LiquidacionDeposito {
+    long id = 0;
+    long depositoId = 0;
+    long facturaId = 0;
+    std::string facturaNumero;  // "P-000123"
+    Fecha fecha;
+    double libras = 0;
+    double precioLibra = 0;
+    Centavos total = 0;
+    bool anulada = false;  // la factura se anuló: las libras volvieron al depósito
+};
+
 // ---------------------------------------------------------------- Ventas
 struct Venta {
     long id = 0;

@@ -93,6 +93,20 @@ const std::vector<Tabla>& tablas() {
          "Rol LONG NOT NULL, Activo LONG NOT NULL, DebeCambiar LONG NOT NULL, FechaRegistro DATETIME, "
          "UltimoIngreso DATETIME, CONSTRAINT UQ_Usuarios_Usuario UNIQUE (Usuario))",
          {}},
+        {"Depositos",
+         "CREATE TABLE Depositos (Id %PK%, Numero LONG NOT NULL, Fecha DATETIME NOT NULL, HoraRegistro TEXT(8), "
+         "ClienteId LONG NOT NULL, TipoCafeId LONG NOT NULL, Libras DOUBLE NOT NULL, Sacos LONG NOT NULL, "
+         "Tara DOUBLE NOT NULL, Observaciones TEXT(255), Anulado LONG NOT NULL, FechaAnulacion DATETIME, "
+         "MotivoAnulacion TEXT(255), Usuario TEXT(50), CONSTRAINT UQ_Depositos_Numero UNIQUE (Numero), "
+         "CONSTRAINT FK_Depositos_Cliente FOREIGN KEY (ClienteId) REFERENCES Clientes (Id), "
+         "CONSTRAINT FK_Depositos_Tipo FOREIGN KEY (TipoCafeId) REFERENCES TiposCafe (Id))",
+         {"CREATE INDEX IX_Depositos_Cliente ON Depositos (ClienteId)"}},
+        {"LiquidacionesDeposito",
+         "CREATE TABLE LiquidacionesDeposito (Id %PK%, DepositoId LONG NOT NULL, FacturaId LONG NOT NULL, "
+         "Libras DOUBLE NOT NULL, "
+         "CONSTRAINT FK_Liquidaciones_Deposito FOREIGN KEY (DepositoId) REFERENCES Depositos (Id), "
+         "CONSTRAINT FK_Liquidaciones_Factura FOREIGN KEY (FacturaId) REFERENCES Facturas (Id))",
+         {"CREATE INDEX IX_Liquidaciones_Deposito ON LiquidacionesDeposito (DepositoId)"}},
         {"AperturasCaja",
          "CREATE TABLE AperturasCaja (Fecha DATETIME NOT NULL PRIMARY KEY, Hora TEXT(8), Monto CURRENCY NOT NULL, "
          "SaldoAnterior CURRENCY NOT NULL, Usuario TEXT(50))",
@@ -192,6 +206,7 @@ void crearEsquema(Conexion& c, Dialecto d) {
     insertarConfigSiFalta(c, "SaldoAperturaCaja", "0.00");
     insertarConfigSiFalta(c, "NumeroInicialFactura", "1");
     insertarConfigSiFalta(c, "NumeroInicialVenta", "1");
+    insertarConfigSiFalta(c, "NumeroInicialDeposito", "1");
     insertarConfigSiFalta(c, "DiasAnticipacion", "3");
     insertarConfigSiFalta(c, "RecordatorioAlAbrir", "1");
     insertarConfigSiFalta(c, "HoraAviso", "07:30");

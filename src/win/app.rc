@@ -340,6 +340,43 @@ BEGIN
     CONTROL         "", IDC_V_LISTA, "SysListView32", LISTA, 6, 126, 548, 166
 END
 
+// =====================================================================  Depósitos
+IDD_PAG_DEPOSITOS DIALOGEX 0, 0, 560, 298
+STYLE ESTILO_PAGINA
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    GROUPBOX        "Nuevo depósito (el productor deja su café para venderlo después)", IDC_STATIC, 6, 2, 548, 98
+    EDITTEXT        IDC_DP_BUSCA, 14, 15, 206, 19, ES_AUTOHSCROLL
+    LTEXT           "", IDC_DP_CLI_NOMBRE, 230, 13, 256, 13, SS_ENDELLIPSIS
+    LTEXT           "", IDC_DP_CLI_DATOS, 230, 26, 260, 9, SS_ENDELLIPSIS
+    LTEXT           "", IDC_DP_CLI_DEUDA, 230, 35, 316, 9, SS_ENDELLIPSIS
+    PUSHBUTTON      "Cambiar", IDC_DP_CLI_CAMBIAR, 496, 11, 50, 14
+    LTEXT           "Depósito No.:", IDC_STATIC, 14, 47, 48, 8
+    LTEXT           "", IDC_DP_NUMERO, 64, 47, 40, 9
+    LTEXT           "Fecha:", IDC_STATIC, 108, 47, 24, 8
+    CONTROL         "", IDC_DP_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 134, 44, 66, 14
+    LTEXT           "Tipo de café:", IDC_STATIC, 206, 47, 46, 8
+    COMBOBOX        IDC_DP_TIPO, 254, 44, 100, 80, COMBO
+    LTEXT           "Peso bruto:", IDC_STATIC, 360, 47, 40, 8
+    EDITTEXT        IDC_DP_CANTIDAD, 402, 44, 72, 14, NUM
+    COMBOBOX        IDC_DP_UNIDAD, 478, 44, 68, 60, COMBO
+    LTEXT           "Sacos:", IDC_STATIC, 14, 65, 24, 8
+    EDITTEXT        IDC_DP_SACOS, 40, 62, 40, 14, NUM
+    LTEXT           "Tara (lb):", IDC_STATIC, 86, 65, 34, 8
+    EDITTEXT        IDC_DP_TARA, 122, 62, 50, 14, NUM
+    LTEXT           "", IDC_DP_PESO_INFO, 180, 65, 366, 9, SS_ENDELLIPSIS
+    LTEXT           "Observaciones:", IDC_STATIC, 14, 83, 54, 8
+    EDITTEXT        IDC_DP_OBS, 70, 80, 300, 14, ES_AUTOHSCROLL
+    PUSHBUTTON      "Registrar depósito", IDC_DP_GUARDAR, 376, 79, 84, 16
+    PUSHBUTTON      "Limpiar", IDC_DP_LIMPIAR, 464, 79, 82, 16
+    COMBOBOX        IDC_DP_FILTRO, 6, 106, 110, 120, COMBO
+    PUSHBUTTON      "Vender café del depósito...", IDC_DP_VENDER, 122, 105, 104, 16
+    PUSHBUTTON      "Ver / imprimir constancia", IDC_DP_VER, 230, 105, 96, 16
+    PUSHBUTTON      "Anular depósito...", IDC_DP_ANULAR, 330, 105, 70, 16
+    LTEXT           "", IDC_DP_RESUMEN, 406, 109, 148, 9, SS_ENDELLIPSIS
+    CONTROL         "", IDC_DP_LISTA, "SysListView32", LISTA, 6, 126, 548, 166
+END
+
 // =====================================================================  Reportes
 IDD_PAG_REPORTES DIALOGEX 0, 0, 560, 298
 STYLE ESTILO_PAGINA
@@ -513,6 +550,34 @@ BEGIN
     LTEXT           "", IDC_A_CAJA, 7, 106, 286, 16
     DEFPUSHBUTTON   "Guardar", IDOK, 188, 128, 50, 16
     PUSHBUTTON      "Cancelar", IDCANCEL, 243, 128, 50, 16
+END
+
+IDD_LIQUIDAR DIALOGEX 0, 0, 330, 214
+STYLE ESTILO_MODAL
+CAPTION "Vender café en depósito"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "", IDC_LQ_INFO, 7, 7, 316, 34
+    LTEXT           "Cuánto vende:", IDC_STATIC, 7, 50, 76, 8
+    EDITTEXT        IDC_LQ_CANTIDAD, 86, 48, 70, 14, NUM
+    COMBOBOX        IDC_LQ_UNIDAD, 160, 48, 64, 60, COMBO
+    PUSHBUTTON      "Todo", IDC_LQ_TODO, 228, 47, 50, 16
+    LTEXT           "Precio por libra (L):", IDC_STATIC, 7, 70, 76, 8
+    EDITTEXT        IDC_LQ_PRECIO, 86, 68, 70, 14, NUM
+    LTEXT           "", IDC_LQ_PRECIO_INFO, 160, 70, 163, 9, SS_ENDELLIPSIS
+    LTEXT           "Fecha:", IDC_STATIC, 7, 90, 76, 8
+    CONTROL         "", IDC_LQ_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 86, 87, 80, 14
+    LTEXT           "Total a pagarle:", IDC_STATIC, 7, 109, 76, 8
+    LTEXT           "", IDC_LQ_TOTAL, 86, 108, 237, 10
+    LTEXT           "Se le paga ahora (L):", IDC_STATIC, 7, 128, 76, 8
+    EDITTEXT        IDC_LQ_PAGADO, 86, 126, 70, 14, NUM
+    LTEXT           "Pagar saldo el:", IDC_STATIC, 162, 128, 54, 8
+    CONTROL         "", IDC_LQ_VENCE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | DTS_SHOWNONE | WS_TABSTOP, 218, 126, 105, 14
+    LTEXT           "Observaciones:", IDC_STATIC, 7, 148, 76, 8
+    EDITTEXT        IDC_LQ_OBS, 86, 146, 237, 14, ES_AUTOHSCROLL
+    LTEXT           "", IDC_LQ_CAJA, 7, 166, 316, 18
+    DEFPUSHBUTTON   "Guardar venta", IDOK, 210, 192, 60, 16
+    PUSHBUTTON      "Cancelar", IDCANCEL, 273, 192, 50, 16
 END
 
 IDD_MOVIMIENTO DIALOGEX 0, 0, 280, 130

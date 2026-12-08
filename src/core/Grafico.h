@@ -48,6 +48,11 @@ struct Lienzo {
 // Comprobante de compra (se ve en pantalla, se imprime y se guarda en PDF).
 Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, int marcaAgua);
 
+// Constancia de depósito: el café que el productor deja guardado (sin pagar). Si ya vendió una parte,
+// "ventas" las muestra con lo que queda.
+Lienzo lienzoDeposito(const Empresa& e, const Deposito& d, const Cliente& c,
+                      const std::vector<LiquidacionDeposito>& ventas = {});
+
 // Informe del día: libras y quintales de uva y pergamino (hoy, el mes y la cosecha).
 // Café en bodega por tipo (compras menos ventas) hasta una fecha.
 Lienzo lienzoInventario(const Empresa& e, const Fecha& hasta, const Inventario& inv);

@@ -527,6 +527,40 @@ void verInventario(HWND padre, const Fecha& hasta) {
     mostrarLienzo(padre, l, L"Café en bodega al " + W(hasta.texto()), std::move(botones));
 }
 
+namespace {
+Lienzo lienzoDeDeposito(long depositoId, std::string& titulo) {
+    const auto d = repo().depositoPorId(depositoId);
+    if (!d) throw ErrorNegocio("El depósito no existe.");
+    const auto c = repo().clientePorId(d->clienteId);
+    if (!c) throw ErrorNegocio("El cliente del depósito no existe.");
+    titulo = "Constancia de depósito " + d->numeroTexto();
+    return lienzoDeposito(repo().empresa(), *d, *c, repo().liquidaciones(depositoId));
+}
+}  // namespace
+
+std::wstring imprimirConstanciaDeposito(long depositoId) {
+    std::string titulo;
+    const Lienzo l = lienzoDeDeposito(depositoId, titulo);
+    const std::wstring impresora = impresoraConfigurada();
+    if (impresora.empty()) throw ErrorNegocio("No hay una impresora conectada.");
+    std::string error;
+    CursorEspera espera;
+    if (!imprimirLienzo(l, impresora, 1, W(titulo), std::wstring(), error)) throw std::runtime_error(error);
+    return impresora;
+}
+
+void verConstanciaDeposito(HWND padre, long depositoId) {
+    Lienzo l;
+    std::string titulo;
+    if (!intentar(padre, [&] { l = lienzoDeDeposito(depositoId, titulo); })) return;
+    std::vector<BotonVisor> botones;
+    botones.push_back({L"Imprimir", 110, [depositoId](HWND h) {
+                           const std::wstring impresora = imprimirConstanciaDeposito(depositoId);
+                           mostrarInfo(h, "La constancia se envió a la impresora \"" + U(impresora) + "\".");
+                       }});
+    mostrarLienzo(padre, l, W(titulo), std::move(botones));
+}
+
 void generarReporteGeneral(HWND padre, const Fecha& hasta) {
     Documento doc;
     const Fecha desde = inicioCosecha(hasta);

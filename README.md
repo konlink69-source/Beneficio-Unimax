@@ -17,7 +17,7 @@ abre haciendo clic en el **nombre del usuario**, arriba a la derecha. Abajo del 
 **Google Drive**. En pantallas pequeñas (laptops) el menú lateral muestra solo los íconos; al pasar el ratón
 aparece el nombre. Todo se acomoda solo al tamaño de la ventana y de la pantalla.
 
-Para elegir un cliente (en Comprobante, Ventas y Nuevo préstamo) se escribe el **nombre o el DNI** en el
+Para elegir un cliente (en Comprobante, Depósitos, Ventas y Nuevo préstamo) se escribe el **nombre o el DNI** en el
 buscador y se elige de la lista; al final de la lista está **"+ Registrar cliente nuevo"**. En Facturas,
 Ventas y Reportes el período se elige de una lista (Hoy, Esta semana, Este mes, Mes anterior, Esta cosecha,
 Este año o Elegir fechas).
@@ -26,9 +26,10 @@ Este año o Elegir fechas).
 |---|---|
 | **Ingreso** | Al abrir se ven los **usuarios registrados como tarjetas**: se hace clic en el suyo y se escribe la contraseña (ver la sección 3). |
 | **Apertura de caja** | Al empezar el día el programa pide el **dinero con que abre la caja** y lo compara con lo que quedó en el cierre anterior (avisa si no coincide). |
-| **Inicio** | Panel con el resumen: café **uva** y **pergamino** comprado hoy (libras, quintales, lempiras, mes y cosecha), **dinero en caja** (en rojo si está bajo el mínimo), **deudas** (lo que nos deben y lo que debemos), gráfico de **compras por mes** de la cosecha, anillo con el reparto **por tipo de café**, **deudas que vencen pronto**, **café en bodega** (compras menos ventas, por tipo) y **mejores productores del mes**. Al hacer clic en una tarjeta se abre la sección correspondiente. |
+| **Inicio** | Panel con el resumen: café **uva** y **pergamino** comprado hoy (libras, quintales, lempiras, mes y cosecha), **dinero en caja** (en rojo si está bajo el mínimo), **deudas** (lo que nos deben y lo que debemos), gráfico de **compras por mes** de la cosecha, anillo con el reparto **por tipo de café**, **deudas que vencen pronto**, **café en bodega** (compras menos ventas, por tipo, y aparte el café de productores en depósito) y **mejores productores del mes**. Al hacer clic en una tarjeta se abre la sección correspondiente. |
 | **Comprobante de compra** | Se escribe el DNI del productor (si ya existe, aparece su nombre; si no, se registra al guardar). Se agregan líneas de café pesado: tipo, **peso bruto** (libras o quintales), **sacos**, **tara** (sacos × peso del saco, 1 lb por defecto, se puede corregir) y precio por libra. Se paga el **peso neto** = bruto − tara. El programa calcula los subtotales, el total, lo **pagado en efectivo** y el **saldo** que queda debiendo el beneficio, con una fecha de pago opcional. En el campo DNI también se puede escribir el **nombre** y presionar Enter para buscarlo. **Guardar e imprimir** manda el comprobante directo a la impresora; **Guardar sin imprimir** lo muestra dentro del programa. |
 | **Informe del día** | En *Reportes* (o haciendo clic en las tarjetas de uva o pergamino del *Inicio*): libras y quintales de **uva**, **pergamino húmedo** y **pergamino seco** por separado, del día, del mes y de la cosecha (desde el 1 de octubre). Se ve dentro del programa y se imprime. El **reporte general** (Excel) tiene una fila por día de la cosecha y se vuelve a crear con los datos al día. |
+| **Depósitos** | El productor **deja su café guardado** en el beneficio para venderlo después, cuando el precio le convenga (uva, pergamino húmedo o seco). Se registra con su peso bruto, sacos y tara, recibe el número **D-000001** y se imprime una **constancia de depósito** para el productor. No se le paga nada ni se cobra por guardarlo, y no mueve la caja. Cuando decide vender, se elige el depósito y **Vender café del depósito…**: puede vender **todo o una parte**, al **precio del día** (se puede cambiar). Se hace una factura de compra normal (U- o P-), se paga de la caja y lo que no se pague queda en *Deudas*. Si se anula esa factura, el café **vuelve al depósito**. Un depósito solo se anula si todavía no se ha vendido nada de él. |
 | **Facturas** | Una **carpeta por cliente** con todos sus comprobantes. Doble clic para **verlo dentro del programa** (sin Excel), imprimirlo, abrir su PDF o **anular** (devuelve el pago a la caja y anula el saldo pendiente). |
 | **Clientes** | Productores y compradores: nombre, DNI/RTN, teléfono, dirección. Muestra cuánto les debe el beneficio y cuánto le deben. Genera el **estado de cuenta** en Excel. |
 | **Precio del día** | Precio por libra de cada tipo de café para cada fecha. Se puede escribir por libra o por quintal (el otro se calcula solo). Se pone solo en los comprobantes del día y se puede cambiar en un comprobante en particular. |
@@ -80,6 +81,9 @@ Estas reglas salen de sus respuestas. Si alguna no es correcta, se puede cambiar
 - **Cuentas aparte:** uva y pergamino tienen facturas con numeración propia (U- y P-), deudas aparte y se
   reportan por separado (reportes de compras y deudas por cuenta; el cierre de caja muestra cada cuenta).
 - **Precio del día:** uno por tipo de café; se puede cambiar en un comprobante en particular.
+- **Depósitos:** el café en depósito sigue siendo del productor; no se cobra almacenaje ni se dan adelantos sobre él.
+  Se vende cuando él quiere (todo o en partes) al precio del día de la venta, con una factura normal. En
+  *Café en bodega* aparece aparte del café del beneficio.
 - **Comprobante interno**, con número correlativo propio. No es una factura fiscal del SAR.
 - **Deudas:** el beneficio le debe al productor (saldo que no se pagó en la compra) y el productor le debe al beneficio (préstamo o adelanto). Las deudas **no se descuentan solas** de una compra: si un productor paga con café, se registra la compra y luego un abono a su deuda.
 - **Caja:** cada día se registra la **apertura** (dinero con que abre; se compara con el cierre anterior) y al final
@@ -244,6 +248,8 @@ El permiso queda guardado en cada computadora, cifrado con la cuenta de Windows.
 1. Abrir el programa y revisar el **recordatorio** del día.
 2. **Precio del día:** escribir el precio de cada tipo de café y guardar.
 3. Por cada productor: **Comprobante de compra** → DNI → líneas de café → monto pagado → **Guardar e imprimir**.
+   Si el productor no quiere vender todavía: **Depósitos** → registrar el depósito → imprimir la constancia.
+   Cuando quiera vender: **Depósitos** → elegir su depósito → **Vender café del depósito…**
 4. Préstamos, adelantos y abonos en **Deudas**.
 5. Ventas en **Ventas**.
 6. Al final del día: contar el dinero → pestaña **Caja** → escribir el **dinero contado** → **Cerrar caja del día** → imprimir.
@@ -370,7 +376,7 @@ logo/       Logo en SVG y PNG.
 ```
 
 **Tablas de Access:** `Clientes`, `PreciosDia`, `Facturas` + `FacturaDetalle` (comprobantes de compra),
-`Ventas`, `Deudas` + `Abonos`, `MovimientosCaja`, `CierresCaja`, `TiposCafe`, `Configuracion`.
+`Depositos` + `LiquidacionesDeposito` (café en depósito y sus ventas), `Ventas`, `Deudas` + `Abonos`, `MovimientosCaja`, `CierresCaja`, `TiposCafe`, `Configuracion`.
 El programa crea las tablas solo. Los montos se guardan como `CURRENCY` y los pesos en libras como `DOUBLE`.
 
 **Pruebas:**

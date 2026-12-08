@@ -44,6 +44,10 @@ bool esImpresoraVirtual(const std::wstring& nombre);
 void verInformeDia(HWND padre, const Fecha& dia);
 // Café en bodega (compras menos ventas), en pantalla y para imprimir.
 void verInventario(HWND padre, const Fecha& hasta);
+// Constancia de depósito de café (en pantalla, con botón Imprimir).
+void verConstanciaDeposito(HWND padre, long depositoId);
+// Imprime la constancia sin preguntar. Devuelve el nombre de la impresora o lanza error.
+std::wstring imprimirConstanciaDeposito(long depositoId);
 // Reporte general en Excel: una fila por día desde el inicio de la cosecha hasta "hasta".
 void generarReporteGeneral(HWND padre, const Fecha& hasta);
 

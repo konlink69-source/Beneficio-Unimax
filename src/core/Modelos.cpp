@@ -26,6 +26,18 @@ std::string numeroFactura(int categoria, long numero) {
     return buf;
 }
 
+std::string Deposito::numeroTexto() const {
+    char buf[24];
+    std::snprintf(buf, sizeof buf, "D-%06ld", numero);
+    return buf;
+}
+
+double Deposito::librasPendientes() const {
+    if (anulado) return 0;
+    const double r = redondear(libras - librasVendidas, 2);
+    return r > 0 ? r : 0;
+}
+
 std::vector<ResumenDia> resumirPorDia(const std::vector<FilaCompra>& filas) {
     std::vector<ResumenDia> r;
     std::vector<std::pair<int, long>> contados;  // comprobantes ya contados en el día

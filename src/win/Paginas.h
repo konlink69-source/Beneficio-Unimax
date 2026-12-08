@@ -92,6 +92,7 @@ std::unique_ptr<Pagina> crearPaginaPrecios();
 std::unique_ptr<Pagina> crearPaginaDeudas();
 std::unique_ptr<Pagina> crearPaginaCaja();
 std::unique_ptr<Pagina> crearPaginaVentas();
+std::unique_ptr<Pagina> crearPaginaDepositos();
 std::unique_ptr<Pagina> crearPaginaReportes();
 std::unique_ptr<Pagina> crearPaginaConfiguracion();
 

@@ -87,6 +87,7 @@ struct ItemMenu {
 const ItemMenu ITEMS[] = {
     {PAG_INICIO, 0xE80F, "Inicio", nullptr},
     {PAG_FACTURA, 0xE8A5, "Comprobante", "COMPRAS"},
+    {PAG_DEPOSITOS, 0xE7B8, "Depósitos", nullptr},
     {PAG_FACTURAS, 0xE8B7, "Facturas", nullptr},
     {PAG_CLIENTES, 0xE716, "Clientes", nullptr},
     {PAG_PRECIOS, 0xE8EC, "Precio del día", nullptr},
@@ -472,6 +473,7 @@ bool crearContenido(HWND h) {
     definiciones[PAG_DEUDAS] = {IDD_PAG_DEUDAS, crearPaginaDeudas};
     definiciones[PAG_CAJA] = {IDD_PAG_CAJA, crearPaginaCaja};
     definiciones[PAG_VENTAS] = {IDD_PAG_VENTAS, crearPaginaVentas};
+    definiciones[PAG_DEPOSITOS] = {IDD_PAG_DEPOSITOS, crearPaginaDepositos};
     definiciones[PAG_REPORTES] = {IDD_PAG_REPORTES, crearPaginaReportes};
     definiciones[PAG_CONFIG] = {IDD_PAG_CONFIG, crearPaginaConfiguracion};
     for (int i = 0; i < NUM_PAGINAS; ++i) {

@@ -31,6 +31,13 @@ struct DatosPanel {
 struct Inventario {
     double comprado[NUM_TIPOS_CAFE + 1] = {0, 0, 0, 0};
     double vendido[NUM_TIPOS_CAFE + 1] = {0, 0, 0, 0};
+    // Café de productores guardado en bodega (depósitos), que todavía no es del beneficio.
+    double enDeposito[NUM_TIPOS_CAFE + 1] = {0, 0, 0, 0};
+    double totalDeposito() const {
+        double t = 0;
+        for (int i = 1; i <= NUM_TIPOS_CAFE; ++i) t += enDeposito[i];
+        return t;
+    }
     double existencia(int tipo) const { return comprado[tipo] - vendido[tipo]; }
     double total() const {
         double t = 0;

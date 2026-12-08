@@ -39,6 +39,8 @@
 #define IDD_ACTUALIZACION 236
 #define IDD_CLIENTE_NUEVO 237
 #define IDD_APERTURA 238
+#define IDD_PAG_DEPOSITOS 239
+#define IDD_LIQUIDAR 240
 
 // ---------------------------------------------------------------- Menú
 #define IDM_RESPALDAR 40001
@@ -397,6 +399,44 @@
 #define IDC_AP_INFO 3901
 #define IDC_AP_MONTO 3902
 #define IDC_AP_DIFERENCIA 3903
+
+// Depósitos
+#define IDC_DP_BUSCA 4001
+#define IDC_DP_CLI_NOMBRE 4002
+#define IDC_DP_CLI_DATOS 4003
+#define IDC_DP_CLI_DEUDA 4004
+#define IDC_DP_CLI_CAMBIAR 4005
+#define IDC_DP_NUMERO 4006
+#define IDC_DP_FECHA 4007
+#define IDC_DP_TIPO 4008
+#define IDC_DP_CANTIDAD 4009
+#define IDC_DP_UNIDAD 4010
+#define IDC_DP_SACOS 4011
+#define IDC_DP_TARA 4012
+#define IDC_DP_PESO_INFO 4013
+#define IDC_DP_OBS 4014
+#define IDC_DP_GUARDAR 4015
+#define IDC_DP_LIMPIAR 4016
+#define IDC_DP_FILTRO 4017
+#define IDC_DP_VENDER 4018
+#define IDC_DP_VER 4019
+#define IDC_DP_ANULAR 4020
+#define IDC_DP_RESUMEN 4021
+#define IDC_DP_LISTA 4022
+
+// Venta de café en depósito
+#define IDC_LQ_INFO 4101
+#define IDC_LQ_CANTIDAD 4102
+#define IDC_LQ_UNIDAD 4103
+#define IDC_LQ_TODO 4104
+#define IDC_LQ_PRECIO 4105
+#define IDC_LQ_PRECIO_INFO 4106
+#define IDC_LQ_FECHA 4107
+#define IDC_LQ_TOTAL 4108
+#define IDC_LQ_PAGADO 4109
+#define IDC_LQ_VENCE 4110
+#define IDC_LQ_OBS 4111
+#define IDC_LQ_CAJA 4112
 
 // Control de pestañas de la ventana principal.
 #define IDC_PESTANAS 3000

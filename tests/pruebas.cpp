@@ -850,6 +850,147 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     CHECK(dv.tablas[1].filas.empty());  // la única venta fue anulada
 }
 
+
+// Depósitos: el productor deja el café guardado y lo vende (en partes) cuando el precio le conviene.
+static void pruebasDepositos(db::Conexion& con, db::Dialecto dialecto) {
+    db::crearEsquema(con, dialecto);
+    Repositorio repo(con, dialecto);
+    repo.usarIteracionesHash(1000);
+    repo.asegurarUsuarioMaestro(std::vector<uint8_t>(16, 3));
+    repo.usarUsuario("admin");
+    repo.setConfig("SaldoAperturaCaja", "200000.00");
+    const Fecha hoy = Fecha::hoy();
+    Cliente pedro;
+    pedro.nombre = "Pedro Díaz";
+    pedro.dni = "0801-1980-55555";
+    repo.guardarCliente(pedro);
+
+    // Registrar: no paga nada ni mueve la caja.
+    CHECK_EQ(repo.siguienteNumeroDeposito(), 1L);
+    Deposito d;
+    d.clienteId = pedro.id;
+    d.fecha = hoy;
+    d.tipoCafe = CAFE_SECO;
+    d.libras = 2990;  // neto
+    d.sacos = 10;
+    d.tara = 10;
+    d.observaciones = " Bodega 2 ";
+    const long idD = repo.registrarDeposito(d);
+    CHECK(idD > 0);
+    CHECK_EQ(d.numero, 1L);
+    CHECK_EQ(d.numeroTexto(), std::string("D-000001"));
+    CHECK_EQ(repo.movimientos(hoy).size(), static_cast<size_t>(0));
+    auto leido = repo.depositoPorId(idD);
+    CHECK(leido.has_value());
+    CHECK_EQ(leido->clienteNombre, std::string("Pedro Díaz"));
+    CHECK_EQ(leido->libras, 2990.0);
+    CHECK_EQ(leido->bruto(), 3000.0);
+    CHECK_EQ(leido->sacos, 10);
+    CHECK_EQ(leido->observaciones, std::string("Bodega 2"));
+    CHECK_EQ(leido->librasPendientes(), 2990.0);
+    CHECK(leido->pendiente());
+
+    Deposito malo = d;
+    malo.libras = 0;
+    CHECK_ERROR_NEGOCIO(repo.registrarDeposito(malo));
+    malo = d;
+    malo.tipoCafe = 0;
+    CHECK_ERROR_NEGOCIO(repo.registrarDeposito(malo));
+    malo = d;
+    malo.clienteId = 9999;
+    CHECK_ERROR_NEGOCIO(repo.registrarDeposito(malo));
+    malo = d;
+    malo.tara = -1;
+    CHECK_ERROR_NEGOCIO(repo.registrarDeposito(malo));
+
+    // El café en depósito está en bodega pero no es del beneficio.
+    Inventario inv = repo.inventario(hoy);
+    CHECK_EQ(inv.enDeposito[CAFE_SECO], 2990.0);
+    CHECK_EQ(inv.existencia(CAFE_SECO), 0.0);
+    CHECK_EQ(repo.depositos(true).size(), static_cast<size_t>(1));
+
+    // Vender una parte: factura normal P- con el precio que se escriba, pago desde la caja.
+    const long f1 = repo.liquidarDeposito(idD, hoy, 1000, 60, 6000000, std::nullopt, "");
+    auto fac1 = repo.facturaPorId(f1);
+    CHECK(fac1.has_value());
+    CHECK_EQ(fac1->categoria, static_cast<int>(CATEGORIA_PERGAMINO));
+    CHECK_EQ(fac1->lineas.size(), static_cast<size_t>(1));
+    CHECK_EQ(fac1->lineas[0].tipoCafe, static_cast<int>(CAFE_SECO));
+    CHECK_EQ(fac1->lineas[0].libras, 1000.0);
+    CHECK_EQ(fac1->total, 6000000LL);
+    CHECK_EQ(fac1->saldo, 0LL);
+    CHECK(fac1->observaciones.find("D-000001") != std::string::npos);
+    CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 1990.0);
+    CHECK_EQ(repo.movimientos(hoy).size(), static_cast<size_t>(1));
+    CHECK_EQ(repo.movimientos(hoy)[0].monto, 6000000LL);
+    inv = repo.inventario(hoy);
+    CHECK_EQ(inv.enDeposito[CAFE_SECO], 1990.0);
+    CHECK_EQ(inv.existencia(CAFE_SECO), 1000.0);
+
+    // No se puede vender más de lo que queda, ni cero.
+    CHECK_ERROR_NEGOCIO(repo.liquidarDeposito(idD, hoy, 1990.5, 60, 0, std::nullopt, ""));
+    CHECK_ERROR_NEGOCIO(repo.liquidarDeposito(idD, hoy, 0, 60, 0, std::nullopt, ""));
+    CHECK_ERROR_NEGOCIO(repo.liquidarDeposito(idD, hoy, 10, 0, 0, std::nullopt, ""));
+    CHECK_ERROR_NEGOCIO(repo.liquidarDeposito(9999, hoy, 10, 60, 0, std::nullopt, ""));
+    CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 1990.0);  // los intentos fallidos no dejan rastro
+
+    // Otra parte sin pagar en efectivo: queda como deuda del beneficio con el productor.
+    const long f2 = repo.liquidarDeposito(idD, hoy, 990, 62, 0, hoy.sumarDias(8), "a plazo");
+    CHECK_EQ(repo.facturaPorId(f2)->saldo, 6138000LL);
+    CHECK_EQ(repo.resumenDeudas(pedro.id).porPagar, 6138000LL);
+    CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 1000.0);
+    CHECK_EQ(repo.liquidaciones(idD).size(), static_cast<size_t>(2));
+    CHECK_ERROR_NEGOCIO(repo.anularDeposito(idD, "x", hoy));  // ya tiene ventas
+
+    // Si se anula la factura de una venta, esas libras vuelven al depósito.
+    repo.anularFactura(f1, "error de precio", hoy);
+    CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 2000.0);
+    CHECK_EQ(repo.inventario(hoy).enDeposito[CAFE_SECO], 2000.0);
+    auto liq = repo.liquidaciones(idD);
+    CHECK_EQ(liq.size(), static_cast<size_t>(2));
+    int anuladas = 0;
+    for (const auto& l : liq) anuladas += l.anulada ? 1 : 0;
+    CHECK_EQ(anuladas, 1);
+
+    // Vender todo lo que queda: el depósito ya no aparece como pendiente.
+    repo.liquidarDeposito(idD, hoy, 2000, 61, 0, std::nullopt, "");
+    CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 0.0);
+    CHECK(!repo.depositoPorId(idD)->pendiente());
+    CHECK_EQ(repo.depositos(true).size(), static_cast<size_t>(0));
+    CHECK_EQ(repo.depositos(false).size(), static_cast<size_t>(1));
+
+    // Uva: también se puede depositar; al venderla sale factura U-.
+    Deposito u;
+    u.clienteId = pedro.id;
+    u.fecha = hoy;
+    u.tipoCafe = CAFE_UVA;
+    u.libras = 300;
+    repo.registrarDeposito(u);
+    CHECK_EQ(u.numeroTexto(), std::string("D-000002"));
+    const long fu = repo.liquidarDeposito(u.id, hoy, 100, 9.5, 0, std::nullopt, "");
+    CHECK_EQ(repo.facturaPorId(fu)->categoria, static_cast<int>(CATEGORIA_UVA));
+    CHECK_EQ(repo.depositos(true, pedro.id).size(), static_cast<size_t>(1));
+
+    // Anular un depósito sin ventas.
+    Deposito h;
+    h.clienteId = pedro.id;
+    h.fecha = hoy;
+    h.tipoCafe = CAFE_HUMEDO;
+    h.libras = 500;
+    repo.registrarDeposito(h);
+    CHECK_EQ(repo.inventario(hoy).enDeposito[CAFE_HUMEDO], 500.0);
+    repo.anularDeposito(h.id, "se registró dos veces", hoy);
+    CHECK(repo.depositoPorId(h.id)->anulado);
+    CHECK(!repo.depositoPorId(h.id)->pendiente());
+    CHECK_EQ(repo.inventario(hoy).enDeposito[CAFE_HUMEDO], 0.0);
+    CHECK_ERROR_NEGOCIO(repo.anularDeposito(h.id, "otra vez", hoy));
+    CHECK_ERROR_NEGOCIO(repo.liquidarDeposito(h.id, hoy, 10, 40, 0, std::nullopt, ""));
+
+    // Constancia impresa del depósito.
+    const Lienzo lz = lienzoDeposito(repo.empresa(), *repo.depositoPorId(idD), pedro);
+    CHECK(lz.elementos.size() > 15);
+}
+
 static int ejecutarPruebasBD() {
     db::Conexion con;
 #ifdef _WIN32
@@ -867,12 +1008,27 @@ static int ejecutarPruebasBD() {
     pruebasRepositorio(con, db::Dialecto::Access);
     con.cerrar();
     DeleteFileW(ruta.c_str());
+    // Depósitos en una base nueva.
+    const std::string error2 = db::crearArchivoAccess(ruta);
+    if (!error2.empty()) {
+        std::cout << "No se pudo crear la base de datos de Access: " << error2 << "\n";
+        return 1;
+    }
+    con.abrir(db::cadenaConexionAccess(rutaUtf8));
+    pruebasDepositos(con, db::Dialecto::Access);
+    con.cerrar();
+    DeleteFileW(ruta.c_str());
 #else
     const char* base = std::getenv("TMPDIR");
     std::string ruta = std::string(base ? base : "/tmp") + "/pruebas_beneficio.db";
     std::remove(ruta.c_str());
     con.abrir("Driver=SQLite3;Database=" + ruta + ";");
     pruebasRepositorio(con, db::Dialecto::SQLite);
+    con.cerrar();
+    std::remove(ruta.c_str());
+    // Depósitos en una base nueva.
+    con.abrir("Driver=SQLite3;Database=" + ruta + ";");
+    pruebasDepositos(con, db::Dialecto::SQLite);
     con.cerrar();
     std::remove(ruta.c_str());
 #endif
@@ -883,6 +1039,33 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
+    if (argc > 1 && std::strcmp(argv[1], "--deposito") == 0) {
+        // Constancia de depósito de ejemplo: pruebas --deposito | python tools/vista_comprobante.py salida.png
+        Empresa e;
+        e.rtn = "08019002267079";
+        e.direccion = "Marcala, La Paz";
+        e.telefono = "2764-0000";
+        Deposito d;
+        d.numero = 7;
+        d.fecha = Fecha(2026, 11, 20);
+        d.tipoCafe = CAFE_SECO;
+        d.libras = 2990;
+        d.sacos = 10;
+        d.tara = 10;
+        d.librasVendidas = 1000;
+        d.observaciones = "Bodega 2, al fondo";
+        LiquidacionDeposito v;
+        v.fecha = Fecha(2026, 12, 2);
+        v.facturaNumero = "P-000131";
+        v.libras = 1000;
+        v.total = 6200000;
+        Cliente c;
+        c.nombre = "Juan Antonio Pérez Hernández";
+        c.dni = "0801-1990-12345";
+        c.telefono = "9999-0000";
+        std::cout << lienzoJson(lienzoDeposito(e, d, c, {v}));
+        return 0;
+    }
     if (argc > 2 && std::strcmp(argv[1], "--lienzo") == 0) {
         // Comprobante de ejemplo para revisar el dibujo: pruebas --lienzo <marca 0|1|2>
         Empresa e;
@@ -935,6 +1118,8 @@ int main(int argc, char** argv) {
         inv.comprado[CAFE_HUMEDO] = 33620;
         inv.comprado[CAFE_SECO] = 60495;
         inv.vendido[CAFE_SECO] = 45000;
+        inv.enDeposito[CAFE_SECO] = 2350;
+        inv.enDeposito[CAFE_UVA] = 4000;
         std::cout << lienzoJson(lienzoInventario(e, Fecha(2026, 11, 27), inv));
         return 0;
     }

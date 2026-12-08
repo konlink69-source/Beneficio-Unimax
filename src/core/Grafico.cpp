@@ -229,6 +229,108 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
     return l;
 }
 
+// ================================================================ Constancia de depósito
+Lienzo lienzoDeposito(const Empresa& e, const Deposito& d, const Cliente& c, const std::vector<LiquidacionDeposito>& ventas) {
+    Lienzo l;
+    const double izq = 50, der = 800;
+    l.imagen(175, 360, 500, 500, "marca2");
+    l.imagen(245, 28, 360, 138, "logo");
+    double y = 172;
+    if (normalizarBusqueda(e.nombre).find("unimax") == std::string::npos) {
+        l.texto(izq, y, der - izq, e.nombre, 14, true, CAFE, ALINEAR_CENTRO);
+        y += 26;
+    }
+    if (!e.lineaDatos().empty()) l.texto(izq, y, der - izq, e.lineaDatos(), 9, false, GRIS, ALINEAR_CENTRO);
+
+    y = 222;
+    l.linea(izq, y - 8, der, y - 8, CAFE, 3);
+    l.texto(izq, y, 470, "CONSTANCIA DE DEPÓSITO DE CAFÉ", 15, true, NEGRO);
+    const bool uva = categoriaDe(d.tipoCafe) == CATEGORIA_UVA;
+    l.rectangulo(izq, y + 28, 330, 36, uva ? UVA : PERGAMINO);
+    l.texto(izq, y + 33, 330, std::string("EN DEPÓSITO: ") + nombreTipoCafe(d.tipoCafe), 15, true, BLANCO, ALINEAR_CENTRO);
+    l.texto(540, y, 100, "No.", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(645, y - 4, der - 645, d.numeroTexto(), 18, true, ROJO, ALINEAR_DERECHA);
+    l.texto(540, y + 30, 100, "Fecha:", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(645, y + 30, der - 645, d.fecha.texto(), 11, false, NEGRO, ALINEAR_DERECHA);
+    if (d.anulado) l.texto(390, y + 30, 150, "ANULADO", 20, true, ROJO, ALINEAR_CENTRO);
+
+    y = 298;
+    l.texto(izq, y, 150, "Productor:", 10.5, true, CAFE);
+    l.texto(205, y - 2, der - 205, c.nombre, 12);
+    l.linea(205, y + 22, der, y + 22, GRIS_CLARO);
+    y += 34;
+    l.texto(izq, y, 150, "DNI / RTN:", 10.5, true, CAFE);
+    l.texto(205, y - 2, 220, c.dni, 12);
+    l.linea(205, y + 22, 430, y + 22, GRIS_CLARO);
+    l.texto(445, y, 80, "Teléfono:", 10.5, true, CAFE, ALINEAR_DERECHA);
+    l.texto(535, y - 2, der - 535, c.telefono, 12);
+    l.linea(535, y + 22, der, y + 22, GRIS_CLARO);
+
+    // Café recibido (una fila).
+    y = 390;
+    const double col[] = {izq, 220, 290, 400, 480, 620, der};
+    const char* const titulos[] = {"Tipo de café", "Sacos", "Peso bruto (lb)", "Tara (lb)", "Peso neto (lb)", "Quintales"};
+    l.rectangulo(izq, y, der - izq, 30, CAFE);
+    for (int i = 0; i < 6; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
+    const double yf = y + 30;
+    auto derecha = [&](int i, const std::string& t, bool negrita) {
+        l.texto(col[i], yf + 8, col[i + 1] - col[i] - 8, t, 11, negrita, NEGRO, ALINEAR_DERECHA);
+    };
+    l.texto(col[0] + 8, yf + 8, col[1] - col[0] - 10, nombreTipoCafe(d.tipoCafe), 11);
+    derecha(1, d.sacos > 0 ? std::to_string(d.sacos) : "", false);
+    derecha(2, formatoDecimal(d.bruto(), 2), false);
+    derecha(3, formatoDecimal(d.tara, 2), false);
+    derecha(4, formatoDecimal(d.libras, 2), true);
+    derecha(5, formatoDecimal(aQuintales(d.libras), 2), true);
+    l.rectangulo(izq, y, der - izq, 64, SIN_COLOR, GRIS, 1.2);
+    for (int i = 1; i < 6; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
+
+    y += 84;
+    l.parrafo(izq, y, der - izq, 60,
+              "El café queda guardado en el beneficio a nombre del productor y TODAVÍA NO SE HA PAGADO. Cuando el "
+              "productor decida venderlo (todo o una parte) se le pagará con el precio del día de la venta y se le "
+              "entregará su comprobante de compra.",
+              10.5);
+    y += 66;
+
+    // Ventas de este depósito (si ya vendió una parte).
+    bool hayVentas = false;
+    for (const auto& v : ventas) hayVentas = hayVentas || !v.anulada;
+    if (hayVentas) {
+        l.texto(izq, y, 400, "Café ya vendido de este depósito", 11, true, CAFE);
+        y += 24;
+        for (const auto& v : ventas) {
+            if (v.anulada) continue;
+            l.texto(izq + 10, y, 700, v.fecha.texto() + "   Comprobante " + v.facturaNumero + "   " +
+                                          formatoDecimal(v.libras, 2) + " lb (" + formatoDecimal(aQuintales(v.libras), 2) +
+                                          " qq)   " + formatoLempiras(v.total), 10);
+            y += 20;
+            if (y > 820) break;
+        }
+        y += 6;
+    }
+    if (!d.anulado) {
+        l.rectangulo(izq, y, der - izq, 34, CREMA);
+        l.texto(izq + 10, y + 8, 300, "Queda en depósito:", 11.5, true, CAFE);
+        l.texto(330, y + 7, der - 340,
+                formatoDecimal(d.librasPendientes(), 2) + " lb  (" + formatoDecimal(aQuintales(d.librasPendientes()), 2) +
+                    " qq)",
+                12.5, true, NEGRO, ALINEAR_DERECHA);
+        y += 50;
+    }
+    if (!d.observaciones.empty()) {
+        l.texto(izq, y, 120, "Observaciones:", 10, true, CAFE);
+        l.parrafo(175, y, der - 175, 40, d.observaciones, 10.5);
+    }
+
+    y = 930;
+    l.linea(70, y, 330, y, NEGRO);
+    l.linea(520, y, 780, y, NEGRO);
+    l.texto(70, y + 6, 260, "Firma del productor", 10, false, NEGRO, ALINEAR_CENTRO);
+    l.texto(520, y + 6, 260, "Recibido por (beneficio)", 10, false, NEGRO, ALINEAR_CENTRO);
+    return l;
+}
+
 // ================================================================ Informe del día
 Lienzo lienzoInformeDia(const Empresa& e, const Fecha& dia, const ResumenDia& hoy, const ResumenDia& mes,
                         const ResumenDia& cosecha, const Fecha& desdeCosecha) {
@@ -366,6 +468,26 @@ Lienzo lienzoInventario(const Empresa& e, const Fecha& hasta, const Inventario& 
     l.rectangulo(izq, inicioTabla, der - izq, y - inicioTabla, SIN_COLOR, GRIS, 1.2);
     for (int i = 1; i < 7; i += 2) l.linea(col[i], inicioTabla, col[i], y, GRIS);
     y += 20;
+    // Café de productores guardado (depósitos): está en la bodega pero todavía no es del beneficio.
+    if (inv.totalDeposito() > 0.005) {
+        l.texto(izq, y, der - izq, "Además hay café de productores EN DEPÓSITO (guardado, todavía no es del beneficio):",
+                11, true, CAFE);
+        y += 26;
+        for (int t = 1; t <= NUM_TIPOS_CAFE; ++t) {
+            if (inv.enDeposito[t] <= 0.005) continue;
+            l.texto(izq + 10, y, 300, nombreTipoCafe(t), 10.5, false, t == CAFE_UVA ? UVA : NEGRO);
+            l.texto(400, y, 200, formatoDecimal(inv.enDeposito[t], 2) + " lb", 10.5, false, NEGRO, ALINEAR_DERECHA);
+            l.texto(610, y, der - 610, formatoDecimal(aQuintales(inv.enDeposito[t]), 2) + " qq", 10.5, true, NEGRO,
+                    ALINEAR_DERECHA);
+            y += 22;
+        }
+        l.linea(izq, y, der, y, GRIS_CLARO);
+        y += 6;
+        l.texto(izq + 10, y, 300, "Total en bodega (del beneficio + en depósito)", 10.5, true, NEGRO);
+        l.texto(610, y, der - 610, formatoDecimal(aQuintales(inv.total() + inv.totalDeposito()), 2) + " qq", 10.5, true,
+                NEGRO, ALINEAR_DERECHA);
+        y += 34;
+    }
     l.texto(izq, y, der - izq,
             "Según las compras y ventas registradas (sin anuladas). No incluye mermas, secado ni el paso de uva a pergamino.",
             9.5, false, GRIS);
