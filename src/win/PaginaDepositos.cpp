@@ -28,6 +28,7 @@ public:
 protected:
     void alIniciar() override {
         for (int id : {IDC_LQ_FECHA, IDC_LQ_VENCE}) configurarFecha(h_, id);
+        SendDlgItemMessageW(h_, IDC_LQ_OBS, EM_LIMITTEXT, 200, 0);  // la factura le agrega "Venta de café en depósito D-..."
         ponerFecha(h_, IDC_LQ_FECHA, Fecha::hoy());
         ponerFechaOpc(h_, IDC_LQ_VENCE, std::nullopt);
         comboAgregar(h_, IDC_LQ_UNIDAD, "Libras", static_cast<LPARAM>(Unidad::Libras));

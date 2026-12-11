@@ -1,4 +1,5 @@
 // Pestaña "Ventas": venta de café a exportadoras u otros compradores.
+#include <algorithm>
 #include <cstdio>
 
 #include "core/Texto.h"
@@ -203,6 +204,15 @@ private:
                                formatoDecimal(v.libras, 2) + " lb (" + formatoDecimal(aQuintales(v.libras), 2) +
                                " qq)\nTotal: " + formatoLempiras(total) + "\nRecibido ahora: " + formatoLempiras(v.recibido);
         if (total - v.recibido > 0) pregunta += "\nQueda por cobrar: " + formatoLempiras(total - v.recibido);
+        // Aviso si se vende más de lo que hay en bodega (puede ser café que no se registró como compra).
+        try {
+            const double hay = repo().inventario(v.fecha).existencia(v.tipoCafe);
+            if (v.libras > hay + 0.005)
+                pregunta += "\n\n¡Atención! En bodega solo hay " + formatoDecimal(std::max(0.0, hay), 2) + " lb (" +
+                            formatoDecimal(aQuintales(std::max(0.0, hay)), 2) + " qq) de " + nombreTipoCafe(v.tipoCafe) +
+                            " según las compras registradas.";
+        } catch (...) {
+        }
         if (!confirmar(h_, pregunta)) return;
         if (!intentar(h_, [&] { repo().registrarVenta(v); })) return;
         const bool verlo = confirmar(h_, "Venta No. " + std::to_string(v.numero) +

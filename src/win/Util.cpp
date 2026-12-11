@@ -65,6 +65,15 @@ void enfocar(HWND dlg, int id) { SendMessageW(dlg, WM_NEXTDLGCTL, reinterpret_ca
 // ================================================================ Fechas
 void configurarFecha(HWND dlg, int id) { actualizarFormatoFecha(GetDlgItem(dlg, id)); }
 
+void limitarCampos(HWND dlg) {
+    for (HWND c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+        wchar_t clase[16]{};
+        GetClassNameW(c, clase, 16);
+        if (lstrcmpiW(clase, L"Edit") != 0 || (GetWindowLongW(c, GWL_STYLE) & ES_MULTILINE)) continue;
+        if (SendMessageW(c, EM_GETLIMITTEXT, 0, 0) > 255) SendMessageW(c, EM_LIMITTEXT, 255, 0);
+    }
+}
+
 void quitarEspacio(HWND dlg, int desde, int alto) {
     RECT r{0, desde, 0, desde + alto};
     MapDialogRect(dlg, &r);

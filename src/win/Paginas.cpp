@@ -272,6 +272,7 @@ INT_PTR CALLBACK Pagina::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             SetWindowLongPtrW(h, DWLP_USER, lp);
             self->h_ = h;
             intentar(h, [&] { self->alIniciar(); });
+            limitarCampos(h);
             self->guardarDiseno();
             tema::usarLogo(h, App::instancia().marcaAgua() != 0);
             tema::preparar(h);

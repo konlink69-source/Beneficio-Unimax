@@ -14,5 +14,8 @@ bool coincideBusqueda(const std::string& texto, const std::string& filtro);
 bool tieneLetras(const std::string& texto);
 // Nombre válido para una carpeta de Windows: "Juan Pérez (0801-1990-12345)"
 std::string nombreCarpetaCliente(const std::string& nombre, const std::string& dni);
+// Recorta (sin espacios a los lados) y deja como máximo "maxCaracteres" letras, sin partir una
+// letra con tilde. Las columnas de texto de Access admiten hasta 255.
+std::string limitarTexto(const std::string& s, size_t maxCaracteres = 255);
 
 }  // namespace bu

@@ -1195,6 +1195,62 @@ static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
     CHECK(!repo.cierre(hoy).has_value());
     repo.cerrarCaja(hoy, caja - 5000, "faltan L 50");
     CHECK_EQ(repo.cierre(hoy)->diferencia, -5000LL);
+    repo.reabrirCaja(hoy);
+
+    // Un cliente con café en depósito no se borra: solo se desactiva (si no, el depósito se perdería).
+    Cliente soloDeposito = repo.obtenerORegistrarCliente("0801-1988-33333", "Luis Cruz", "", 1);
+    Deposito dl;
+    dl.clienteId = soloDeposito.id;
+    dl.fecha = hoy;
+    dl.tipoCafe = CAFE_HUMEDO;
+    dl.libras = 200;
+    repo.registrarDeposito(dl);
+    CHECK(repo.eliminarCliente(soloDeposito.id) == ResultadoEliminar::Desactivado);
+    CHECK(repo.depositoPorId(dl.id).has_value());
+
+    // Nada con fecha futura.
+    const Fecha manana = hoy.sumarDias(1);
+    Factura ff = u1;
+    ff.id = 0;
+    ff.fecha = manana;
+    CHECK_ERROR_NEGOCIO(repo.registrarFactura(ff));
+    Venta vf = v;
+    vf.id = 0;
+    vf.fecha = manana;
+    CHECK_ERROR_NEGOCIO(repo.registrarVenta(vf));
+    Deposito df = dl;
+    df.id = 0;
+    df.fecha = manana;
+    CHECK_ERROR_NEGOCIO(repo.registrarDeposito(df));
+    CHECK_ERROR_NEGOCIO(repo.liquidarDeposito(dep.id, manana, 10, 60, 0, std::nullopt, ""));
+    CHECK_ERROR_NEGOCIO(repo.registrarMovimientoManual(manana, TipoMovimiento::Ingreso, 100, "x"));
+    CHECK_ERROR_NEGOCIO(repo.registrarAbono(deudaP1, manana, 100, ""));
+    // Un abono no puede ser de antes que la deuda.
+    CHECK_ERROR_NEGOCIO(repo.registrarAbono(deudaP1, hoy.sumarDias(-1), 100, ""));
+    // Abonar exactamente el saldo (con centavos) funciona.
+    Deuda chica;
+    chica.clienteId = prod.id;
+    chica.tipo = TipoDeuda::PorCobrar;
+    chica.fecha = hoy;
+    chica.monto = 30;  // L 0.30: no debe fallar por redondeo
+    repo.registrarDeuda(chica, false);
+    repo.registrarAbono(chica.id, hoy, 30, "");
+    CHECK_EQ(repo.deudaPorId(chica.id)->saldo, 0LL);
+    CHECK_ERROR_NEGOCIO(repo.registrarAbono(chica.id, hoy, 1, ""));
+
+    // Textos muy largos (más de lo que cabe en Access) se recortan en vez de fallar.
+    const std::string largo(400, 'x');
+    Deuda dLarga;
+    dLarga.clienteId = prod.id;
+    dLarga.tipo = TipoDeuda::PorCobrar;
+    dLarga.fecha = hoy;
+    dLarga.monto = 10000;
+    dLarga.origen = "Préstamo";
+    dLarga.concepto = largo;
+    repo.registrarDeuda(dLarga, true);
+    CHECK_EQ(repo.deudaPorId(dLarga.id)->concepto.size(), static_cast<size_t>(255));
+    CHECK_EQ(limitarTexto("  José Peña  ", 4), std::string("José"));
+    CHECK_EQ(limitarTexto("ñññ", 2), std::string("ññ"));
 }
 
 static int ejecutarPruebasBD() {

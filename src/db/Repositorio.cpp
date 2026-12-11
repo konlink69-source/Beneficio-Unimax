@@ -189,8 +189,8 @@ std::optional<Cliente> Repositorio::clientePorId(long id) {
     c.direccion = s.texto(5);
     c.tipo = static_cast<int>(s.entero(6));
     c.activo = s.entero(7) != 0;
-        c.rtn = s.texto(8);
-        c.carnet = s.texto(9);
+    c.rtn = s.texto(8);
+    c.carnet = s.texto(9);
     return c;
 }
 
@@ -260,7 +260,7 @@ long Repositorio::guardarCliente(Cliente& c) {
 
 ResultadoEliminar Repositorio::eliminarCliente(long id) {
     long usos = 0;
-    for (const char* tabla : {"Facturas", "Ventas", "Deudas"}) {
+    for (const char* tabla : {"Facturas", "Ventas", "Deudas", "Depositos"}) {
         auto s = c_.preparar(std::string("SELECT COUNT(*) FROM ") + tabla + " WHERE ClienteId = ?");
         s.pEntero(id).ejecutar();
         if (s.siguiente()) usos += s.entero(1);
@@ -383,8 +383,10 @@ long Repositorio::registrarFactura(Factura& f) {
     if (f.saldo > 0 && f.vencimientoSaldo && *f.vencimientoSaldo < f.fecha)
         throw ErrorNegocio("La fecha de pago del saldo no puede ser anterior a la fecha del comprobante.");
     if (f.saldo <= 0) f.vencimientoSaldo.reset();
+    if (f.fecha > Fecha::hoy())
+        throw ErrorNegocio(f.sinCaja ? "Una factura anterior no puede tener fecha futura."
+                                     : "El comprobante no puede tener fecha futura (" + f.fecha.texto() + ").");
     if (f.pagado > 0 && !f.sinCaja) exigirCajaAbierta(f.fecha, "registrar un comprobante con pago en efectivo");
-    if (f.sinCaja && f.fecha > Fecha::hoy()) throw ErrorNegocio("Una factura anterior no puede tener fecha futura.");
 
     db::Transaccion tx(c_);
     insertarFactura(f, *cliente);
@@ -399,7 +401,7 @@ void Repositorio::insertarFactura(Factura& f, const Cliente& cliente) {
     f.clienteNombre = cliente.nombre;
     f.clienteDni = cliente.dni;
     f.anulada = false;
-    f.observaciones = recortar(f.observaciones);
+    f.observaciones = limitarTexto(f.observaciones);
     c_.preparar(
           "INSERT INTO Facturas (Numero, Fecha, HoraRegistro, ClienteId, Total, Pagado, Saldo, Observaciones, Anulada, "
           "Usuario, Categoria, SinCaja) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)")
@@ -567,6 +569,7 @@ long Repositorio::siguienteNumeroDeposito() {
 
 long Repositorio::registrarDeposito(Deposito& d) {
     if (!d.fecha.valida()) throw ErrorNegocio("La fecha no es válida.");
+    if (d.fecha > Fecha::hoy()) throw ErrorNegocio("El depósito no puede tener fecha futura.");
     if (d.tipoCafe < 1 || d.tipoCafe > NUM_TIPOS_CAFE) throw ErrorNegocio("Elija el tipo de café.");
     d.libras = redondear(d.libras, 2);
     d.tara = redondear(d.tara, 2);
@@ -575,7 +578,7 @@ long Repositorio::registrarDeposito(Deposito& d) {
     if (d.sacos < 0) throw ErrorNegocio("Los sacos no pueden ser negativos.");
     const auto cliente = clientePorId(d.clienteId);
     if (!cliente) throw ErrorNegocio("El cliente seleccionado no existe.");
-    d.observaciones = recortar(d.observaciones);
+    d.observaciones = limitarTexto(d.observaciones);
 
     db::Transaccion tx(c_);
     d.numero = siguienteNumeroDeposito();
@@ -661,6 +664,7 @@ long Repositorio::liquidarDeposito(long depositoId, const Fecha& fecha, double l
         throw ErrorNegocio("En el depósito " + d->numeroTexto() + " solo quedan " + formatoDecimal(quedan, 2) + " lb (" +
                            formatoDecimal(aQuintales(quedan), 2) + " qq).");
     if (fecha < d->fecha) throw ErrorNegocio("La venta no puede tener fecha anterior al depósito.");
+    if (fecha > Fecha::hoy()) throw ErrorNegocio("La venta no puede tener fecha futura.");
     const auto cliente = clientePorId(d->clienteId);
     if (!cliente) throw ErrorNegocio("El cliente del depósito no existe.");
 
@@ -675,8 +679,7 @@ long Repositorio::liquidarDeposito(long depositoId, const Fecha& fecha, double l
     l.precioLibra = precioLibra;
     f.lineas.push_back(l);
     const std::string obs = recortar(observaciones);
-    f.observaciones = "Venta de café en depósito " + d->numeroTexto() + (obs.empty() ? "" : ". " + obs);
-    if (f.observaciones.size() > 255) f.observaciones.resize(255);
+    f.observaciones = limitarTexto("Venta de café en depósito " + d->numeroTexto() + (obs.empty() ? "" : ". " + obs));
     recalcularFactura(f);
     const std::string error = validarFactura(f);
     if (!error.empty()) throw ErrorNegocio(error);
@@ -706,7 +709,7 @@ void Repositorio::anularDeposito(long id, const std::string& motivo, const Fecha
                            " ya tiene café vendido. Para anularlo, anule primero esas facturas en la pestaña Facturas.");
     c_.preparar("UPDATE Depositos SET Anulado = 1, FechaAnulacion = ?, MotivoAnulacion = ? WHERE Id = ?")
         .pFecha(hoy)
-        .pTexto(recortar(motivo))
+        .pTexto(limitarTexto(motivo))
         .pEntero(id)
         .ejecutar();
 }
@@ -756,7 +759,7 @@ void Repositorio::anularFactura(long id, const std::string& motivo, const Fecha&
     db::Transaccion tx(c_);
     c_.preparar("UPDATE Facturas SET Anulada = 1, FechaAnulacion = ?, MotivoAnulacion = ? WHERE Id = ?")
         .pFecha(hoy)
-        .pTexto(recortar(motivo))
+        .pTexto(limitarTexto(motivo))
         .pEntero(id)
         .ejecutar();
     if (d && !d->anulada) c_.preparar("UPDATE Deudas SET Anulada = 1 WHERE Id = ?").pEntero(d->id).ejecutar();
@@ -785,6 +788,7 @@ long Repositorio::registrarVenta(Venta& v) {
     const auto cliente = clientePorId(v.clienteId);
     if (!cliente) throw ErrorNegocio("Seleccione o registre el comprador.");
     if (!v.fecha.valida()) throw ErrorNegocio("La fecha de la venta no es válida.");
+    if (v.fecha > Fecha::hoy()) throw ErrorNegocio("La venta no puede tener fecha futura.");
     if (v.tipoCafe < 1 || v.tipoCafe > NUM_TIPOS_CAFE) throw ErrorNegocio("Seleccione el tipo de café.");
     if (v.libras <= 0) throw ErrorNegocio("Escriba el peso vendido.");
     if (v.precioLibra <= 0) throw ErrorNegocio("Escriba el precio por libra.");
@@ -799,7 +803,7 @@ long Repositorio::registrarVenta(Venta& v) {
     v.clienteNombre = cliente->nombre;
     v.clienteDni = cliente->dni;
     v.anulada = false;
-    v.observaciones = recortar(v.observaciones);
+    v.observaciones = limitarTexto(v.observaciones);
     c_.preparar(
           "INSERT INTO Ventas (Numero, Fecha, ClienteId, TipoCafeId, Libras, PrecioLibra, Total, Recibido, Saldo, "
           "Observaciones, Anulada, Usuario) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)")
@@ -862,7 +866,7 @@ void Repositorio::anularVenta(long id, const std::string& motivo, const Fecha& h
     db::Transaccion tx(c_);
     c_.preparar("UPDATE Ventas SET Anulada = 1, FechaAnulacion = ?, MotivoAnulacion = ? WHERE Id = ?")
         .pFecha(hoy)
-        .pTexto(recortar(motivo))
+        .pTexto(limitarTexto(motivo))
         .pEntero(id)
         .ejecutar();
     if (d && !d->anulada) c_.preparar("UPDATE Deudas SET Anulada = 1 WHERE Id = ?").pEntero(d->id).ejecutar();
@@ -885,7 +889,7 @@ long Repositorio::insertarDeuda(const Deuda& d) {
         .pFechaOpc(d.vencimiento)
         .pDinero(d.monto)
         .pDinero(d.saldo)
-        .pTexto(d.concepto)
+        .pTexto(limitarTexto(d.concepto))
         .pEntero(d.afectoCaja ? 1 : 0)
         .pEntero(d.anulada ? 1 : 0)
         .pTexto(usuario_)
@@ -899,11 +903,12 @@ long Repositorio::registrarDeuda(Deuda& d, bool afectaCaja) {
     if (!cliente) throw ErrorNegocio("Seleccione o registre el cliente.");
     if (d.monto <= 0) throw ErrorNegocio("El monto debe ser mayor que cero.");
     if (!d.fecha.valida()) throw ErrorNegocio("La fecha no es válida.");
+    if (d.fecha > Fecha::hoy()) throw ErrorNegocio("La deuda no puede tener fecha futura.");
     if (d.vencimiento && *d.vencimiento < d.fecha)
         throw ErrorNegocio("La fecha de pago no puede ser anterior a la fecha de la deuda.");
     d.origen = recortar(d.origen);
     if (d.origen.empty()) d.origen = "Otro";
-    d.concepto = recortar(d.concepto);
+    d.concepto = limitarTexto(d.concepto);
     if (d.concepto.empty()) d.concepto = d.origen;
     if (afectaCaja) exigirCajaAbierta(d.fecha, "registrar un préstamo que mueve dinero de caja");
 
@@ -986,6 +991,9 @@ long Repositorio::registrarAbono(long deudaId, const Fecha& fecha, Centavos mont
         throw ErrorNegocio("El abono (" + formatoLempiras(monto) + ") es mayor que el saldo pendiente (" +
                            formatoLempiras(d->saldo) + ").");
     if (!fecha.valida()) throw ErrorNegocio("La fecha del abono no es válida.");
+    if (fecha < d->fecha)
+        throw ErrorNegocio("La fecha del abono no puede ser anterior a la fecha de la deuda (" + d->fecha.texto() + ").");
+    if (fecha > Fecha::hoy()) throw ErrorNegocio("El abono no puede tener fecha futura.");
     exigirCajaAbierta(fecha, "registrar el abono");
 
     db::Transaccion tx(c_);
@@ -995,11 +1003,16 @@ long Repositorio::registrarAbono(long deudaId, const Fecha& fecha, Centavos mont
         .pFecha(fecha)
         .pTexto(horaActual())
         .pDinero(monto)
-        .pTexto(recortar(nota))
+        .pTexto(limitarTexto(nota))
         .pTexto(usuario_)
         .ejecutar();
     const long abonoId = ultimoId();
-    c_.preparar("UPDATE Deudas SET Saldo = ? WHERE Id = ?").pDinero(d->saldo - monto).pEntero(deudaId).ejecutar();
+    // Se resta sobre el saldo guardado (no sobre el leído antes), por si otra computadora abonó al mismo tiempo.
+    auto u = c_.preparar("UPDATE Deudas SET Saldo = Saldo - ? WHERE Id = ? AND Saldo >= ? AND Anulada = 0");
+    // Medio centavo de margen: el monto viaja como número con decimales y no debe fallar por redondeo.
+    u.pDinero(monto).pEntero(deudaId).pDecimal(aLempiras(monto) - 0.005).ejecutar();
+    if (u.filasAfectadas() != 1)
+        throw ErrorNegocio("El saldo de la deuda cambió mientras se registraba el abono. Vuelva a abrir la deuda e intente de nuevo.");
     const std::string ref = "Deuda #" + std::to_string(deudaId);
     if (d->tipo == TipoDeuda::PorCobrar)
         insertarMovimiento(d->categoria, fecha, TipoMovimiento::Ingreso, "ABONO", "Abono de " + d->clienteNombre + " a su deuda", ref,
@@ -1042,8 +1055,10 @@ void Repositorio::anularAbono(long abonoId, const Fecha& hoy) {
     exigirCajaAbierta(hoy, "anular el abono");
 
     db::Transaccion tx(c_);
-    c_.preparar("UPDATE Abonos SET Anulado = 1 WHERE Id = ?").pEntero(abonoId).ejecutar();
-    c_.preparar("UPDATE Deudas SET Saldo = ? WHERE Id = ?").pDinero(d->saldo + monto).pEntero(deudaId).ejecutar();
+    auto a = c_.preparar("UPDATE Abonos SET Anulado = 1 WHERE Id = ? AND Anulado = 0");
+    a.pEntero(abonoId).ejecutar();
+    if (a.filasAfectadas() != 1) throw ErrorNegocio("El abono ya está anulado.");
+    c_.preparar("UPDATE Deudas SET Saldo = Saldo + ? WHERE Id = ?").pDinero(monto).pEntero(deudaId).ejecutar();
     const std::string ref = "Deuda #" + std::to_string(deudaId);
     if (d->tipo == TipoDeuda::PorCobrar)
         insertarMovimiento(d->categoria, hoy, TipoMovimiento::Egreso, "ANULACION", "Anulación de abono de " + d->clienteNombre, ref,
@@ -1132,8 +1147,8 @@ long Repositorio::insertarMovimiento(int categoria, const Fecha& f, TipoMovimien
         .pTexto(horaActual())
         .pEntero(static_cast<long>(t))
         .pTexto(origen)
-        .pTexto(concepto.empty() ? origen : concepto)
-        .pTexto(referencia)
+        .pTexto(limitarTexto(concepto.empty() ? origen : concepto))
+        .pTexto(limitarTexto(referencia, 50))
         .pDinero(monto)
         .pTexto(usuario_)
         .pEntero(categoria)
@@ -1299,7 +1314,7 @@ void Repositorio::cerrarCaja(const Fecha& f, Centavos efectivoContado, const std
         .pDinero(r.esperado)
         .pDinero(efectivoContado)
         .pDinero(efectivoContado - r.esperado)
-        .pTexto(recortar(notas))
+        .pTexto(limitarTexto(notas))
         .pTexto(usuario_)
         .ejecutar();
 }
@@ -1316,6 +1331,7 @@ long Repositorio::registrarMovimientoManual(const Fecha& f, TipoMovimiento tipo,
                                             const std::string& concepto) {
     if (!f.valida()) throw ErrorNegocio("La fecha no es válida.");
     if (monto <= 0) throw ErrorNegocio("El monto debe ser mayor que cero.");
+    if (f > Fecha::hoy()) throw ErrorNegocio("El movimiento no puede tener fecha futura.");
     if (recortar(concepto).empty()) throw ErrorNegocio("Escriba el concepto del movimiento.");
     exigirCajaAbierta(f, "registrar el movimiento");
     return insertarMovimiento(0, f, tipo, "MANUAL", recortar(concepto), "", monto);

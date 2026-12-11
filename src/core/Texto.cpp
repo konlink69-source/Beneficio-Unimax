@@ -95,4 +95,14 @@ std::string nombreCarpetaCliente(const std::string& nombre, const std::string& d
     return dni.empty() ? limpio : limpio + " (" + dni + ")";
 }
 
+std::string limitarTexto(const std::string& s, size_t maxCaracteres) {
+    const std::string t = recortar(s);
+    size_t caracteres = 0;
+    for (size_t i = 0; i < t.size(); ++i) {
+        if ((static_cast<unsigned char>(t[i]) & 0xC0) == 0x80) continue;  // parte de una letra con tilde
+        if (++caracteres > maxCaracteres) return recortar(t.substr(0, i));
+    }
+    return t;
+}
+
 }  // namespace bu

@@ -175,7 +175,7 @@ private:
         ResultadoEliminar r = ResultadoEliminar::Eliminado;
         if (!intentar(h_, [&] { r = repo().eliminarCliente(editId_); })) return;
         if (r == ResultadoEliminar::Desactivado)
-            mostrarInfo(h_, "El cliente tiene comprobantes, ventas o deudas registradas, por eso no se borra: "
+            mostrarInfo(h_, "El cliente tiene comprobantes, ventas, depósitos o deudas registradas, por eso no se borra: "
                             "se ocultó de la lista. Si vuelve a registrar una operación con su DNI, se reactiva solo.");
         nuevo();
         cargar();

@@ -34,6 +34,8 @@ void enfocar(HWND dlg, int id);
 // Sube los controles que están desde "desde" hacia abajo y achica la ventana "alto" (unidades de
 // diálogo). Para no dejar huecos cuando una parte de la ventana no se usa.
 void quitarEspacio(HWND dlg, int desde, int alto);
+// Los campos de texto de una línea sin límite quedan en 255 letras (lo que cabe en la base de datos).
+void limitarCampos(HWND dlg);
 
 // ------------------------------------------------ Fechas (SysDateTimePick32)
 void configurarFecha(HWND dlg, int id);

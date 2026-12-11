@@ -161,6 +161,10 @@ private:
             enfocar(h_, IDC_F_FECHA);
         } else {
             colorTexto(IDC_F_ANTERIOR, tema::TEXTO);
+            // Al volver a compras normales, la fecha vuelve a hoy: si no, la siguiente compra quedaría con
+            // la fecha de la última factura de papel y su pago saldría de la caja de ese día.
+            ponerFecha(h_, IDC_F_FECHA, Fecha::hoy());
+            cargarPrecios(true);
         }
     }
 

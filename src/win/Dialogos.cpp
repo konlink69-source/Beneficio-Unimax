@@ -27,6 +27,7 @@ INT_PTR CALLBACK DialogoModal::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             SetWindowLongPtrW(h, DWLP_USER, lp);
             self->h_ = h;
             self->alIniciar();
+            limitarCampos(h);
             tema::preparar(h);
             {
                 // Si alIniciar ya puso el foco en un campo, se respeta (FALSE); si no, Windows elige.
@@ -509,13 +510,26 @@ protected:
         return false;
     }
     bool alAceptar() override {
-        return intentar(h_, [&] {
-            const auto monto = leerMonto(h_, IDC_A_MONTO);
-            if (!monto) throw ErrorNegocio("Escriba el monto del abono.");
-            repo().registrarAbono(deudaId_, leerFecha(h_, IDC_A_FECHA), *monto, texto(h_, IDC_A_NOTA));
-        });
+        const auto monto = leerMonto(h_, IDC_A_MONTO);
+        if (!monto) {
+            mostrarAviso(h_, "Escriba el monto del abono.");
+            enfocar(h_, IDC_A_MONTO);
+            return false;
+        }
+        const Fecha fecha = leerFecha(h_, IDC_A_FECHA);
+        // Si el beneficio paga y en la caja no alcanza, se avisa antes (igual que en Comprobante).
+        if (deuda_.tipo == TipoDeuda::PorPagar && fecha == Fecha::hoy() && *monto > 0 && *monto <= deuda_.saldo) {
+            App::instancia().actualizarCaja();
+            const Centavos enCaja = App::instancia().saldoCaja();
+            if (*monto > enCaja &&
+                !confirmar(h_, "En caja solo hay " + formatoLempiras(enCaja) + " y el pago es de " + formatoLempiras(*monto) +
+                                   ". La caja quedará en negativo.\n\nSi el dinero viene de otro lado (banco, dueño), "
+                                   "regístrelo primero en Caja > \"Entrada / salida manual\".\n\n"
+                                   "¿Registrar el pago de todas formas?"))
+                return false;
+        }
+        return intentar(h_, [&] { repo().registrarAbono(deudaId_, fecha, *monto, texto(h_, IDC_A_NOTA)); });
     }
-
 private:
     long deudaId_;
     Deuda deuda_;
