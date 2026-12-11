@@ -61,8 +61,11 @@ VARIANT aVariante(const Valor& valor) {
     VARIANT v;
     VariantInit(&v);
     if (const auto* s = std::get_if<std::string>(&valor)) {
+        // Un texto que empieza con = + - @ (por ejemplo "-pagó en efectivo") Excel lo tomaría como fórmula y
+        // mostraría #¿NOMBRE?. El apóstrofo inicial lo deja como texto y no se ve en la celda.
+        const bool pareceFormula = !s->empty() && s->size() > 1 && std::string("=+-@").find((*s)[0]) != std::string::npos;
         v.vt = VT_BSTR;
-        v.bstrVal = SysAllocString(W(*s).c_str());
+        v.bstrVal = SysAllocString(W(pareceFormula ? "'" + *s : *s).c_str());
     } else if (const auto* d = std::get_if<double>(&valor)) {
         v.vt = VT_R8;
         v.dblVal = *d;

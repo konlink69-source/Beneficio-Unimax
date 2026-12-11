@@ -1461,7 +1461,9 @@ std::optional<Usuario> Repositorio::autenticar(const std::string& usuario, const
 long Repositorio::crearUsuario(Usuario& u, const std::string& contrasena, const std::vector<uint8_t>& sal) {
     u.usuario = normalizarUsuario(u.usuario);
     u.nombre = recortar(u.nombre);
+    u.nombre = limitarTexto(u.nombre, 150);
     if (u.usuario.size() < 3) throw ErrorNegocio("El usuario debe tener al menos 3 letras.");
+    if (u.usuario.size() > 30) throw ErrorNegocio("El usuario puede tener como máximo 30 letras.");
     for (char ch : u.usuario)
         if (!std::isalnum(static_cast<unsigned char>(ch)) && ch != '.' && ch != '_' && ch != '-')
             throw ErrorNegocio("El usuario solo puede tener letras sin tilde, números, punto, guion y guion bajo.");
@@ -1498,7 +1500,7 @@ void Repositorio::guardarUsuario(const Usuario& u) {
     if (actual->esAdministrador() && actual->activo && !quedaAdmin && administradoresActivos(u.id) == 0)
         throw ErrorNegocio("Debe quedar al menos un administrador activo.");
     c_.preparar("UPDATE Usuarios SET Nombre = ?, Rol = ?, Activo = ? WHERE Id = ?")
-        .pTexto(recortar(u.nombre))
+        .pTexto(limitarTexto(u.nombre, 150))
         .pEntero(u.rol == ROL_ADMINISTRADOR ? ROL_ADMINISTRADOR : ROL_OPERADOR)
         .pEntero(u.activo ? 1 : 0)
         .pEntero(u.id)

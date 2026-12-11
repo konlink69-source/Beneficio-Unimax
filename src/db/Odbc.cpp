@@ -287,7 +287,11 @@ Sentencia& Sentencia::pTexto(const std::string& v) {
     p->tipoC = SQL_C_WCHAR;
     p->tipoSql = SQL_WVARCHAR;
     p->texto = aUtf16(v);
-    if (p->texto.size() > 255) p->texto.resize(255);
+    if (p->texto.size() > 255) {
+        // Sin partir una letra que ocupa dos unidades (por ejemplo, un emoji).
+        const bool partida = p->texto[254] >= 0xD800 && p->texto[254] <= 0xDBFF;
+        p->texto.resize(partida ? 254 : 255);
+    }
     p->tamano = p->texto.empty() ? 1 : p->texto.size();
     p->indicador = p->texto.empty() ? SQL_NULL_DATA : SQL_NTS;
     return agregar(std::move(p));

@@ -487,6 +487,14 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     Usuario malo;
     malo.usuario = "con espacio";
     CHECK_ERROR_NEGOCIO(repo.crearUsuario(malo, "Caja2026", sal));
+    // El usuario cabe en las columnas "Usuario" (máximo 30 letras) y el nombre se recorta a 150.
+    Usuario largo;
+    largo.usuario = std::string(31, 'a');
+    CHECK_ERROR_NEGOCIO(repo.crearUsuario(largo, "Caja2026", sal));
+    largo.usuario = std::string(30, 'b');
+    largo.nombre = std::string(200, 'x');
+    repo.crearUsuario(largo, "Caja2026", sal);
+    CHECK_EQ(repo.usuarioPorId(largo.id)->nombre.size(), size_t(150));
     CHECK(repo.autenticar("cajero1", "Caja2026").has_value());
     // No se puede dejar el sistema sin administradores.
     Usuario soloAdmin = *repo.usuarioPorId(admin->id);

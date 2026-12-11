@@ -100,6 +100,14 @@ public:
     ServidorLocal() {
         WSADATA w;
         iniciado_ = WSAStartup(MAKEWORD(2, 2), &w) == 0;
+        try {
+            preparar();
+        } catch (...) {
+            cerrar();
+            throw;
+        }
+    }
+    void preparar() {
         s_ = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         if (s_ == INVALID_SOCKET) throw std::runtime_error("No se pudo preparar la conexión local para Google.");
         sockaddr_in a{};
@@ -112,9 +120,12 @@ public:
         getsockname(s_, reinterpret_cast<sockaddr*>(&a), &largo);
         puerto_ = ntohs(a.sin_port);
     }
-    ~ServidorLocal() {
+    ~ServidorLocal() { cerrar(); }
+    void cerrar() {
         if (s_ != INVALID_SOCKET) closesocket(s_);
+        s_ = INVALID_SOCKET;
         if (iniciado_) WSACleanup();
+        iniciado_ = false;
     }
     int puerto() const { return puerto_; }
 
@@ -305,21 +316,37 @@ void GoogleDrive::conectar(Avance& avance) {
 
 std::string GoogleDrive::token() {
     cargar();
-    std::lock_guard<std::recursive_mutex> l(m_);
-    if (!acceso_.empty() && GetTickCount64() < venceAcceso_) return acceso_;
-    if (refresco_.empty()) throw std::runtime_error("Esta computadora no está conectada con Google Drive.");
+    std::string refresco;
+    {
+        std::lock_guard<std::recursive_mutex> l(m_);
+        if (!acceso_.empty() && GetTickCount64() < venceAcceso_) return acceso_;
+        refresco = refresco_;
+    }
+    if (refresco.empty()) throw std::runtime_error("Esta computadora no está conectada con Google Drive.");
+    // La petición se hace sin el candado: así la pantalla no se congela mientras Google responde.
     const ClienteGoogle c = cliente();
-    std::string cuerpo = "client_id=" + codificarUrl(c.id) + "&refresh_token=" + codificarUrl(refresco_) +
+    std::string cuerpo = "client_id=" + codificarUrl(c.id) + "&refresh_token=" + codificarUrl(refresco) +
                          "&grant_type=refresh_token";
     if (!c.secreto.empty()) cuerpo += "&client_secret=" + codificarUrl(c.secreto);
     const RespuestaHttp r = peticionHttp("POST", "https://oauth2.googleapis.com/token",
                                          {{"Content-Type", "application/x-www-form-urlencoded"}}, cuerpo);
+    std::lock_guard<std::recursive_mutex> l(m_);
     if (r.estado == 400 || r.estado == 401) {
-        // Permiso revocado o vencido: hay que conectar de nuevo.
-        refresco_.clear();
-        guardar();
-        throw std::runtime_error("Google retiró el permiso de esta computadora. Conecte de nuevo en Configuración → "
-                                 "Nube → Conectar con Google Drive.");
+        std::string codigo;
+        try {
+            codigo = Json::parsear(r.cuerpo)["error"].texto();
+        } catch (...) {
+        }
+        // Solo "invalid_grant" significa que el permiso se retiró o venció. Otros errores (por ejemplo, un ID de
+        // cliente mal escrito) no deben borrar la conexión.
+        if (codigo == "invalid_grant") {
+            if (refresco_ == refresco) {
+                refresco_.clear();
+                guardar();
+            }
+            throw std::runtime_error("Google retiró el permiso de esta computadora. Conecte de nuevo en "
+                                     "Configuración → Nube → Conectar con Google Drive.");
+        }
     }
     if (!r.ok()) fallaGoogle("renovar el permiso", r);
     const Json j = Json::parsear(r.cuerpo);
@@ -429,8 +456,14 @@ ArchivoDrive GoogleDrive::subir(const std::string& datos, const std::string& nom
 }
 
 void GoogleDrive::descargar(const std::string& id, const std::wstring& destino, const Progreso& progreso) {
-    const RespuestaHttp r = llamar("GET", std::string(API) + "/files/" + id + "?alt=media", "", "", destino, progreso);
-    if (!r.ok()) fallaGoogle("descargar el archivo", r);
+    // Si la descarga falla a medias, no queda un archivo incompleto que luego se tome por bueno.
+    try {
+        const RespuestaHttp r = llamar("GET", std::string(API) + "/files/" + id + "?alt=media", "", "", destino, progreso);
+        if (!r.ok()) fallaGoogle("descargar el archivo", r);
+    } catch (...) {
+        DeleteFileW(destino.c_str());
+        throw;
+    }
 }
 
 std::string GoogleDrive::leer(const std::string& id) {

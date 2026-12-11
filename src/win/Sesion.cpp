@@ -477,6 +477,8 @@ public:
 
 protected:
     void alIniciar() override {
+        SendDlgItemMessageW(h_, IDC_U2_USUARIO, EM_LIMITTEXT, 30, 0);
+        SendDlgItemMessageW(h_, IDC_U2_NOMBRE, EM_LIMITTEXT, 150, 0);
         comboAgregar(h_, IDC_U2_ROL, "Operador (registra compras, ventas, caja)", ROL_OPERADOR);
         comboAgregar(h_, IDC_U2_ROL, "Administrador (además autoriza y configura)", ROL_ADMINISTRADOR);
         if (u_) {
@@ -503,6 +505,12 @@ protected:
             u.rol = static_cast<int>(comboDato(h_, IDC_U2_ROL, ROL_OPERADOR));
             u.activo = IsDlgButtonChecked(h_, IDC_U2_ACTIVO) == BST_CHECKED;
             if (u_) {
+                // Quien está usando el programa no puede quitarse a sí mismo el acceso a esta pantalla.
+                if (u.id == App::instancia().usuario().id && !u.activo)
+                    throw ErrorNegocio("No puede desactivar su propio usuario mientras lo está usando.");
+                if (u.id == App::instancia().usuario().id && u_->esAdministrador() && u.rol != ROL_ADMINISTRADOR)
+                    throw ErrorNegocio("No puede quitarse a sí mismo el rol de administrador. Pida a otro "
+                                       "administrador que lo haga.");
                 repo().guardarUsuario(u);
                 return;
             }

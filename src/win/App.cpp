@@ -199,18 +199,35 @@ void App::establecerUsuario(const Usuario& u) {
 
 bool App::reemplazarBase(const std::wstring& nuevo, const std::wstring& copiaAnterior, std::string& error) {
     conexion_.cerrar();
+    crearCarpetas(carpetaDe(copiaAnterior));
     bool ok = MoveFileExW(baseAbierta_.c_str(), copiaAnterior.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED) != 0;
     if (!ok) error = "No se pudo apartar la base de datos actual (código " + std::to_string(GetLastError()) + ").";
+    bool puesta = false;
     if (ok && !MoveFileExW(nuevo.c_str(), baseAbierta_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
         error = "No se pudo poner la base de datos nueva (código " + std::to_string(GetLastError()) + ").";
         MoveFileExW(copiaAnterior.c_str(), baseAbierta_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED);
         ok = false;
+    } else if (ok) {
+        puesta = true;
     }
     try {
         abrirBaseDatos();
     } catch (const std::exception& e) {
         error += std::string(" No se pudo abrir la base de datos: ") + e.what();
         ok = false;
+        // El archivo nuevo no sirve: se vuelven a poner los datos que había, para no quedar sin nada.
+        if (puesta) {
+            conexion_.cerrar();
+            const std::wstring malo = baseAbierta_ + L".no_abre";
+            MoveFileExW(baseAbierta_.c_str(), malo.c_str(), MOVEFILE_REPLACE_EXISTING);
+            if (MoveFileExW(copiaAnterior.c_str(), baseAbierta_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
+                error += " Se volvieron a poner los datos que había antes.";
+                try {
+                    abrirBaseDatos();
+                } catch (...) {
+                }
+            }
+        }
     }
     return ok;
 }

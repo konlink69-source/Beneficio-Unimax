@@ -379,6 +379,10 @@ void Nube::bajarPlantillasFaltantes() {
         const auto actual = porRevisar.back();
         porRevisar.pop_back();
         for (const auto& a : g.listar(actual.first)) {
+            // Un nombre raro en Drive no debe poder escribir fuera de la carpeta de plantillas.
+            if (a.nombre.empty() || a.nombre == "." || a.nombre == ".." ||
+                a.nombre.find_first_of("\\/:*?\"<>|") != std::string::npos)
+                continue;
             const std::string rel = actual.second.empty() ? a.nombre : actual.second + "/" + a.nombre;
             if (a.carpeta) {
                 porRevisar.push_back({a.id, rel});
@@ -533,9 +537,17 @@ void Nube::alIniciar(std::wstring& baseDatos) {
                 const std::wstring temporal = baseDatos + L".descarga";
                 descargar(temporal, a);
                 if (existeArchivo(baseDatos)) {
+                    // Los datos de esta computadora se guardan antes de reemplazarlos. Si no se puede guardar la
+                    // copia, no se reemplaza nada (se perderían).
+                    crearCarpetas(App::instancia().rutas().respaldos);
                     const std::wstring copia = App::instancia().rutas().respaldos + L"\\" +
                                                W(nombreRespaldo(ahoraUtc(), desfaseLocal(), "antes de bajar de Drive"));
-                    MoveFileExW(baseDatos.c_str(), copia.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED);
+                    if (!CopyFileW(baseDatos.c_str(), copia.c_str(), FALSE)) {
+                        DeleteFileW(temporal.c_str());
+                        throw std::runtime_error(
+                            "No se pudo guardar una copia de los datos de esta computadora antes de bajar los de "
+                            "Google Drive, así que no se reemplazó nada.");
+                    }
                 }
                 if (!MoveFileExW(temporal.c_str(), baseDatos.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED))
                     throw std::runtime_error("No se pudo poner la base de datos descargada.");

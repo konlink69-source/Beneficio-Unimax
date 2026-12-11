@@ -122,6 +122,19 @@ RespuestaHttp peticionHttp(const std::string& metodo, const std::string& url, co
         if (archivo == INVALID_HANDLE_VALUE)
             throw std::runtime_error("No se pudo crear el archivo " + U(archivoSalida));
     }
+    // Si algo falla a medias (incluso una excepción del aviso de progreso), el archivo se cierra y se borra.
+    struct Salida {
+        HANDLE& h;
+        const std::wstring& ruta;
+        bool listo = false;
+        ~Salida() {
+            if (h != INVALID_HANDLE_VALUE && !listo) {
+                CloseHandle(h);
+                h = INVALID_HANDLE_VALUE;
+                DeleteFileW(ruta.c_str());
+            }
+        }
+    } salida{archivo, archivoSalida};
     long long recibidos = 0;
     std::string buf;
     bool correcto = true;
@@ -151,6 +164,7 @@ RespuestaHttp peticionHttp(const std::string& metodo, const std::string& url, co
         }
         if (progreso) progreso(recibidos, total);
     }
+    salida.listo = true;
     if (archivo != INVALID_HANDLE_VALUE) {
         CloseHandle(archivo);
         if (!correcto || (total >= 0 && recibidos != total)) DeleteFileW(archivoSalida.c_str());
