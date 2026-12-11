@@ -1039,6 +1039,163 @@ static void pruebasDepositos(db::Conexion& con, db::Dialecto dialecto) {
     CHECK_ERROR_NEGOCIO(repo.registrarFactura(ff));
 }
 
+// Un día completo de trabajo, de principio a fin, revisando que la caja cuadre en cada paso.
+static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
+    db::crearEsquema(con, dialecto);
+    Repositorio repo(con, dialecto);
+    repo.usarIteracionesHash(1000);
+    repo.asegurarUsuarioMaestro(std::vector<uint8_t>(16, 5));
+    repo.usarUsuario("admin");
+    repo.setConfig("SaldoAperturaCaja", "50000.00");
+    const Fecha hoy = Fecha::hoy();
+    Centavos caja = 5000000;  // lo que debería haber en la caja, paso a paso
+    auto cuadra = [&]() { return repo.resumenCaja(hoy).esperado == caja; };
+
+    // Apertura: la cajera cuenta lo mismo que quedó.
+    repo.registrarApertura(hoy, caja);
+    CHECK_EQ(repo.apertura(hoy).value_or(-1), caja);
+    CHECK(cuadra());
+
+    // Precios del día.
+    PreciosDia pd;
+    pd.fecha = hoy;
+    pd.precioLibra[CAFE_UVA] = 9;
+    pd.precioLibra[CAFE_HUMEDO] = 30;
+    pd.precioLibra[CAFE_SECO] = 60;
+    repo.guardarPrecios(pd);
+    CHECK_EQ(repo.preciosDelDia(hoy).precioLibra[CAFE_SECO], 60.0);
+
+    // Entra dinero del banco.
+    repo.registrarMovimientoManual(hoy, TipoMovimiento::Ingreso, 10000000, "Retiro del banco");
+    caja += 10000000;
+    CHECK(cuadra());
+
+    Cliente prod = repo.obtenerORegistrarCliente("0801-1975-11111", "Rosa Mejía", "9999-1111", 1);
+    Cliente comp = repo.obtenerORegistrarCliente("0801-1960-22222", "Exportadora Sur", "", 2);
+    CHECK(prod.id > 0 && comp.id > 0 && prod.id != comp.id);
+
+    // Comprobante de pergamino seco: paga una parte, el resto queda en Deudas.
+    Factura p1;
+    p1.clienteId = prod.id;
+    p1.fecha = hoy;
+    p1.lineas.push_back({CAFE_SECO, 500, 0, 60, 0, 5, 5});
+    p1.pagado = 2000000;
+    p1.vencimientoSaldo = hoy.sumarDias(7);
+    repo.registrarFactura(p1);
+    CHECK_EQ(p1.total, 3000000LL);
+    CHECK_EQ(p1.saldo, 1000000LL);
+    caja -= 2000000;
+    CHECK(cuadra());
+
+    // Comprobante de uva pagado completo.
+    Factura u1;
+    u1.clienteId = prod.id;
+    u1.fecha = hoy;
+    u1.lineas.push_back({CAFE_UVA, 1000, 0, 9, 0, 0, 0});
+    u1.pagado = 900000;
+    repo.registrarFactura(u1);
+    CHECK_EQ(u1.categoria, static_cast<int>(CATEGORIA_UVA));
+    CHECK_EQ(u1.saldo, 0LL);
+    caja -= 900000;
+    CHECK(cuadra());
+
+    // Factura anterior de papel: no toca la caja.
+    Factura vieja;
+    vieja.clienteId = prod.id;
+    vieja.fecha = hoy.sumarDias(-20);
+    vieja.lineas.push_back({CAFE_SECO, 100, 0, 55, 0, 1, 1});
+    vieja.pagado = 550000;
+    vieja.sinCaja = true;
+    repo.registrarFactura(vieja);
+    CHECK(cuadra());
+
+    // Depósito y venta de una parte al precio del día.
+    Deposito dep;
+    dep.clienteId = prod.id;
+    dep.fecha = hoy;
+    dep.tipoCafe = CAFE_SECO;
+    dep.libras = 1000;
+    repo.registrarDeposito(dep);
+    CHECK(cuadra());
+    repo.liquidarDeposito(dep.id, hoy, 400, 62, 2480000, std::nullopt, "");
+    caja -= 2480000;
+    CHECK(cuadra());
+
+    // Venta a la exportadora: cobra una parte.
+    Venta v;
+    v.clienteId = comp.id;
+    v.fecha = hoy;
+    v.tipoCafe = CAFE_SECO;
+    v.libras = 300;
+    v.precioLibra = 70;
+    v.recibido = 1500000;
+    repo.registrarVenta(v);
+    CHECK_EQ(v.total, 2100000LL);
+    CHECK_EQ(v.saldo, 600000LL);
+    caja += 1500000;
+    CHECK(cuadra());
+
+    // Abonos: el beneficio paga parte de lo que debe y cobra lo que le deben.
+    FiltroDeudas fp;
+    fp.clienteId = prod.id;
+    fp.tipo = 1;
+    long deudaP1 = 0;
+    for (const auto& d : repo.deudas(fp))
+        if (d.facturaId == p1.id) deudaP1 = d.id;
+    CHECK(deudaP1 > 0);
+    repo.registrarAbono(deudaP1, hoy, 400000, "");
+    caja -= 400000;
+    CHECK(cuadra());
+    CHECK_EQ(repo.deudaPorId(deudaP1)->saldo, 600000LL);
+    FiltroDeudas fc;
+    fc.clienteId = comp.id;
+    fc.tipo = 2;
+    const auto porCobrar = repo.deudas(fc);
+    CHECK_EQ(porCobrar.size(), static_cast<size_t>(1));
+    repo.registrarAbono(porCobrar[0].id, hoy, 600000, "pago completo");
+    caja += 600000;
+    CHECK(cuadra());
+    CHECK_EQ(repo.deudas(fc).size(), static_cast<size_t>(0));  // ya no está pendiente
+
+    // Bodega: 500 + 400 (depósito vendido) + 100 (anterior) - 300 (venta) = 700 lb de seco propio.
+    const Inventario inv = repo.inventario(hoy);
+    CHECK_EQ(inv.existencia(CAFE_SECO), 700.0);
+    CHECK_EQ(inv.existencia(CAFE_UVA), 1000.0);
+    CHECK_EQ(inv.enDeposito[CAFE_SECO], 600.0);
+
+    // Recordatorio y reportes con los datos reales del día.
+    repo.recordatorio(hoy);
+    const Empresa emp = repo.empresa();
+    const ResumenCaja rc = repo.resumenCaja(hoy);
+    CHECK(!docCierreCaja(emp, rc, repo.movimientos(hoy)).celdas.empty());
+    CHECK(!docComprobanteCompra(emp, *repo.facturaPorId(p1.id), prod).celdas.empty());
+    const auto filas = repo.detalleCompras(hoy.sumarDias(-30), hoy);
+    CHECK_EQ(filas.size(), static_cast<size_t>(4));  // p1, u1, la anterior y la del depósito
+    CHECK(!docReporteCompras(emp, hoy.sumarDias(-30), hoy, repo.facturas(hoy.sumarDias(-30), hoy), filas).tablas.empty());
+    CHECK(!docReporteVentas(emp, hoy, hoy, repo.ventas(hoy, hoy)).tablas.empty());
+    FiltroDeudas todas;
+    CHECK(!docDeudasPendientes(emp, repo.deudas(todas), hoy).tablas.empty());
+    CHECK(!docReporteGeneral(emp, hoy.sumarDias(-30), hoy, resumirPorDia(filas)).tablas.empty());
+
+    // Cierre: lo contado es igual a lo esperado, sin diferencia.
+    repo.cerrarCaja(hoy, caja, "todo bien");
+    const auto ci = repo.cierre(hoy);
+    CHECK(ci.has_value());
+    CHECK_EQ(ci->saldoEsperado, caja);
+    CHECK_EQ(ci->diferencia, 0LL);
+    CHECK(!docReporteCaja(emp, hoy, hoy, repo.cierres(hoy, hoy)).tablas.empty());
+    // Con la caja cerrada ya no se puede pagar desde ella.
+    Factura tarde = u1;
+    tarde.id = 0;
+    CHECK_ERROR_NEGOCIO(repo.registrarFactura(tarde));
+    CHECK_ERROR_NEGOCIO(repo.registrarMovimientoManual(hoy, TipoMovimiento::Egreso, 100, "x"));
+    // Reabrir y volver a cerrar.
+    repo.reabrirCaja(hoy);
+    CHECK(!repo.cierre(hoy).has_value());
+    repo.cerrarCaja(hoy, caja - 5000, "faltan L 50");
+    CHECK_EQ(repo.cierre(hoy)->diferencia, -5000LL);
+}
+
 static int ejecutarPruebasBD() {
     db::Conexion con;
 #ifdef _WIN32
@@ -1066,6 +1223,12 @@ static int ejecutarPruebasBD() {
     pruebasDepositos(con, db::Dialecto::Access);
     con.cerrar();
     DeleteFileW(ruta.c_str());
+    // Un día completo en una base nueva.
+    if (!db::crearArchivoAccess(ruta).empty()) return 1;
+    con.abrir(db::cadenaConexionAccess(rutaUtf8));
+    pruebasDiaCompleto(con, db::Dialecto::Access);
+    con.cerrar();
+    DeleteFileW(ruta.c_str());
 #else
     const char* base = std::getenv("TMPDIR");
     std::string ruta = std::string(base ? base : "/tmp") + "/pruebas_beneficio.db";
@@ -1077,6 +1240,11 @@ static int ejecutarPruebasBD() {
     // Depósitos en una base nueva.
     con.abrir("Driver=SQLite3;Database=" + ruta + ";");
     pruebasDepositos(con, db::Dialecto::SQLite);
+    con.cerrar();
+    std::remove(ruta.c_str());
+    // Un día completo en una base nueva.
+    con.abrir("Driver=SQLite3;Database=" + ruta + ";");
+    pruebasDiaCompleto(con, db::Dialecto::SQLite);
     con.cerrar();
     std::remove(ruta.c_str());
 #endif
