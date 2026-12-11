@@ -229,6 +229,7 @@
 #define IDC_V_CLI_CAMBIAR 1627
 #define IDC_V_PERIODO 1628
 #define IDC_V_LBL_A 1629
+#define IDC_V_RECIBO 1630
 
 // ---------------------------------------------------------------- Reportes
 #define IDC_R_DESDE 1701
@@ -380,6 +381,11 @@
 #define IDC_N_CLIENTE 3505
 #define IDC_N_SECRETO 3506
 #define IDC_N_GUARDAR 3507
+#define IDC_N_AVANZADO 3508
+#define IDC_N_AV1 3509
+#define IDC_N_AV2 3510
+#define IDC_N_AV3 3511
+#define IDC_N_AV4 3512
 
 #define IDC_RN_LISTA 3601
 #define IDC_RN_RESTAURAR 3602

@@ -331,6 +331,92 @@ Lienzo lienzoDeposito(const Empresa& e, const Deposito& d, const Cliente& c, con
     return l;
 }
 
+// ================================================================ Recibo de venta
+Lienzo lienzoVenta(const Empresa& e, const Venta& v, const Cliente& c) {
+    Lienzo l;
+    const double izq = 50, der = 800;
+    l.imagen(175, 360, 500, 500, "marca2");
+    l.imagen(245, 28, 360, 138, "logo");
+    double y = 172;
+    if (normalizarBusqueda(e.nombre).find("unimax") == std::string::npos) {
+        l.texto(izq, y, der - izq, e.nombre, 14, true, CAFE, ALINEAR_CENTRO);
+        y += 26;
+    }
+    if (!e.lineaDatos().empty()) l.texto(izq, y, der - izq, e.lineaDatos(), 9, false, GRIS, ALINEAR_CENTRO);
+
+    y = 222;
+    l.linea(izq, y - 8, der, y - 8, CAFE, 3);
+    l.texto(izq, y, 470, "RECIBO DE VENTA DE CAFÉ", 15, true, NEGRO);
+    const bool uva = categoriaDe(v.tipoCafe) == CATEGORIA_UVA;
+    l.rectangulo(izq, y + 28, 330, 36, uva ? UVA : PERGAMINO);
+    l.texto(izq, y + 33, 330, std::string("VENDIDO: ") + nombreTipoCafe(v.tipoCafe), 15, true, BLANCO, ALINEAR_CENTRO);
+    l.texto(540, y, 100, "Venta No.", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(645, y - 4, der - 645, std::to_string(v.numero), 18, true, ROJO, ALINEAR_DERECHA);
+    l.texto(540, y + 30, 100, "Fecha:", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(645, y + 30, der - 645, v.fecha.texto(), 11, false, NEGRO, ALINEAR_DERECHA);
+    if (v.anulada) l.texto(390, y + 30, 150, "ANULADA", 20, true, ROJO, ALINEAR_CENTRO);
+
+    y = 298;
+    l.texto(izq, y, 150, "Comprador:", 10.5, true, CAFE);
+    l.texto(205, y - 2, der - 205, c.nombre, 12);
+    l.linea(205, y + 22, der, y + 22, GRIS_CLARO);
+    y += 34;
+    l.texto(izq, y, 150, "DNI / RTN:", 10.5, true, CAFE);
+    l.texto(205, y - 2, 220, c.dni, 12);
+    l.linea(205, y + 22, 430, y + 22, GRIS_CLARO);
+    l.texto(445, y, 80, "Teléfono:", 10.5, true, CAFE, ALINEAR_DERECHA);
+    l.texto(535, y - 2, der - 535, c.telefono, 12);
+    l.linea(535, y + 22, der, y + 22, GRIS_CLARO);
+
+    // Café vendido (una fila).
+    y = 390;
+    const double col[] = {izq, 250, 380, 490, 620, der};
+    const char* const titulos[] = {"Tipo de café", "Peso (lb)", "Quintales", "Precio por libra", "Total"};
+    l.rectangulo(izq, y, der - izq, 30, CAFE);
+    for (int i = 0; i < 5; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
+    const double yf = y + 30;
+    auto derecha = [&](int i, const std::string& t, bool negrita) {
+        l.texto(col[i], yf + 8, col[i + 1] - col[i] - 8, t, 11, negrita, NEGRO, ALINEAR_DERECHA);
+    };
+    l.texto(col[0] + 8, yf + 8, col[1] - col[0] - 10, nombreTipoCafe(v.tipoCafe), 11);
+    derecha(1, formatoDecimal(v.libras, 2), false);
+    derecha(2, formatoDecimal(aQuintales(v.libras), 2), false);
+    derecha(3, "L " + formatoDecimal(v.precioLibra, 2), false);
+    derecha(4, formatoLempiras(v.total), true);
+    l.rectangulo(izq, y, der - izq, 64, SIN_COLOR, GRIS, 1.2);
+    for (int i = 1; i < 5; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
+
+    // Total en letras y pago.
+    y += 84;
+    l.texto(izq, y, 300, "Total en letras:", 10, true, CAFE);
+    l.parrafo(izq, y + 22, 400, 60, montoEnLetras(v.total), 10.5);
+    const double xe = 480, xv = 640;
+    l.texto(xe, y, xv - xe, "Total:", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(xv, y, der - xv, formatoLempiras(v.total), 12, true, NEGRO, ALINEAR_DERECHA);
+    l.texto(xe, y + 26, xv - xe, "Recibido:", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(xv, y + 26, der - xv, formatoLempiras(v.recibido), 12, false, NEGRO, ALINEAR_DERECHA);
+    l.rectangulo(xe, y + 52, der - xe, 34, CREMA);
+    l.texto(xe + 8, y + 60, xv - xe - 8, "Queda debiendo:", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(xv, y + 59, der - xv - 8, formatoLempiras(v.saldo), 12.5, true, v.saldo > 0 ? ROJO : NEGRO, ALINEAR_DERECHA);
+    y += 100;
+    if (v.saldo > 0 && v.vencimientoSaldo) {
+        l.texto(izq, y, der - izq, "El comprador pagará el saldo a más tardar el " + v.vencimientoSaldo->texto() + ".", 10.5,
+                false, NEGRO);
+        y += 26;
+    }
+    if (!v.observaciones.empty()) {
+        l.texto(izq, y, 120, "Observaciones:", 10, true, CAFE);
+        l.parrafo(175, y, der - 175, 40, v.observaciones, 10.5);
+    }
+
+    y = 930;
+    l.linea(70, y, 330, y, NEGRO);
+    l.linea(520, y, 780, y, NEGRO);
+    l.texto(70, y + 6, 260, "Recibido por (comprador)", 10, false, NEGRO, ALINEAR_CENTRO);
+    l.texto(520, y + 6, 260, "Entregado por (beneficio)", 10, false, NEGRO, ALINEAR_CENTRO);
+    return l;
+}
+
 // ================================================================ Informe del día
 Lienzo lienzoInformeDia(const Empresa& e, const Fecha& dia, const ResumenDia& hoy, const ResumenDia& mes,
                         const ResumenDia& cosecha, const Fecha& desdeCosecha) {

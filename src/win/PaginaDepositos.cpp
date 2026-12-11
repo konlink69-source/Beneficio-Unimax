@@ -250,6 +250,8 @@ public:
         ponerFuente(h_, IDC_DP_NUMERO, fuenteNegrita());
         colorTexto(IDC_DP_PESO_INFO, tema::CAFE_CLARO);
         textoGuia(h_, IDC_DP_BUSCA, L"Buscar productor por nombre o DNI");
+        textoGuia(h_, IDC_DP_SACOS, L"0");
+        textoGuia(h_, IDC_DP_TARA, L"0.00");
         limpiar();
     }
 

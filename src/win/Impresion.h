@@ -48,6 +48,8 @@ void verInventario(HWND padre, const Fecha& hasta);
 void verConstanciaDeposito(HWND padre, long depositoId);
 // Imprime la constancia sin preguntar. Devuelve el nombre de la impresora o lanza error.
 std::wstring imprimirConstanciaDeposito(long depositoId);
+// Recibo de una venta de café al comprador (en pantalla, con botón Imprimir).
+void verReciboVenta(HWND padre, const Venta& v);
 // Reporte general en Excel: una fila por día desde el inicio de la cosecha hasta "hasta".
 void generarReporteGeneral(HWND padre, const Fecha& hasta);
 

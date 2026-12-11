@@ -326,6 +326,20 @@ protected:
             ponerTexto(h_, IDC_L_TITULO, "Ingrese con su usuario y contraseña");
             enfocar(h_, primerIngreso ? IDC_L_CLAVE : IDC_L_USUARIO);
         }
+        // Sin huecos: la ayuda del primer ingreso solo ocupa lugar cuando se muestra, y con una sola
+        // fila de tarjetas (hasta 3 usuarios) el recuadro de tarjetas se hace más bajo.
+        if (!primerIngreso) quitarEspacio(h_, 185, 16);
+        if (conTarjetas && tarjetas_.usuarios.size() <= 3) {
+            RECT r{0, 0, 272, 36};
+            MapDialogRect(h_, &r);
+            RECT rc;
+            GetWindowRect(control, &rc);
+            SetWindowPos(control, nullptr, 0, 0, rc.right - rc.left, r.bottom, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            quitarEspacio(h_, 150, 30);
+        } else if (!conTarjetas) {
+            quitarEspacio(h_, 130, 24);  // contraseña justo debajo del usuario
+            quitarEspacio(h_, 84, 18);   // usuario justo debajo del título
+        }
     }
     INT_PTR alColor(UINT msg, HDC dc, HWND control) override {
         if (msg == WM_CTLCOLORDLG) return reinterpret_cast<INT_PTR>(brochaCrema());

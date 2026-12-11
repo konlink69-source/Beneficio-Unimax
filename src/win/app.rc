@@ -129,7 +129,7 @@ BEGIN
     LTEXT           "Precio por libra", IDC_STATIC, 320, 84, 60, 8
     EDITTEXT        IDC_F_PRECIO, 320, 94, 56, 14, NUM
     LTEXT           "Subtotal", IDC_STATIC, 384, 84, 52, 8
-    LTEXT           "", IDC_F_SUBTOTAL, 384, 96, 56, 10, SS_ENDELLIPSIS
+    EDITTEXT        IDC_F_SUBTOTAL, 384, 94, 56, 14, ES_READONLY | ES_RIGHT | ES_AUTOHSCROLL | NOT WS_TABSTOP
     LTEXT           "", IDC_F_PESO_INFO, 112, 110, 328, 9, SS_ENDELLIPSIS
     PUSHBUTTON      "Agregar línea", IDC_F_AGREGAR, 444, 92, 52, 16
     PUSHBUTTON      "Quitar línea", IDC_F_QUITAR, 500, 92, 48, 16
@@ -295,8 +295,8 @@ BEGIN
     PUSHBUTTON      "Imprimir", IDC_K_REPORTE, 502, 89, 44, 15
 
     LTEXT           "", IDC_K_CUENTAS, 8, 115, 546, 9, SS_ENDELLIPSIS
-    LTEXT           "", IDC_K_AVISO, 8, 126, 546, 9, SS_ENDELLIPSIS
-    CONTROL         "", IDC_K_LISTA, "SysListView32", LISTA, 6, 138, 548, 154
+    LTEXT           "", IDC_K_AVISO, 8, 125, 546, 18
+    CONTROL         "", IDC_K_LISTA, "SysListView32", LISTA, 6, 145, 548, 147
 END
 
 // =====================================================================  Ventas
@@ -322,7 +322,7 @@ BEGIN
     LTEXT           "Precio/lb (L):", IDC_STATIC, 14, 65, 50, 8
     EDITTEXT        IDC_V_PRECIO, 66, 62, 56, 14, NUM
     LTEXT           "Total:", IDC_STATIC, 128, 65, 22, 8
-    LTEXT           "", IDC_V_TOTAL, 152, 64, 80, 10
+    EDITTEXT        IDC_V_TOTAL, 152, 62, 78, 14, ES_READONLY | ES_RIGHT | ES_AUTOHSCROLL | NOT WS_TABSTOP
     LTEXT           "Recibido en efectivo (L):", IDC_STATIC, 236, 65, 86, 8
     EDITTEXT        IDC_V_RECIBIDO, 324, 62, 66, 14, NUM
     LTEXT           "Cobrar saldo el:", IDC_STATIC, 396, 65, 56, 8
@@ -335,9 +335,10 @@ BEGIN
     CONTROL         "", IDC_V_DESDE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 112, 105, 70, 16
     CTEXT           "a", IDC_V_LBL_A, 184, 109, 10, 8
     CONTROL         "", IDC_V_HASTA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 196, 105, 70, 16
-    PUSHBUTTON      "Anular venta...", IDC_V_ANULAR, 272, 105, 64, 16
-    LTEXT           "", IDC_V_RESUMEN, 342, 109, 212, 9
-    CONTROL         "", IDC_V_LISTA, "SysListView32", LISTA, 6, 126, 548, 166
+    PUSHBUTTON      "Ver recibo", IDC_V_RECIBO, 406, 105, 72, 16
+    PUSHBUTTON      "Anular venta...", IDC_V_ANULAR, 482, 105, 72, 16
+    CONTROL         "", IDC_V_LISTA, "SysListView32", LISTA, 6, 126, 548, 154
+    LTEXT           "", IDC_V_RESUMEN, 8, 284, 546, 9, SS_ENDELLIPSIS
 END
 
 // =====================================================================  Depósitos
@@ -616,7 +617,7 @@ BEGIN
     LTEXT           "", IDC_RC_RESUMEN, 7, 7, 446, 40
     CONTROL         "", IDC_RC_LISTA, "SysListView32", LISTA, 7, 50, 446, 192
     PUSHBUTTON      "Ir a Deudas", IDC_RC_IR, 7, 248, 60, 16
-    PUSHBUTTON      "Imprimir deudas pendientes", IDC_RC_EXCEL, 71, 248, 100, 16
+    PUSHBUTTON      "Imprimir deudas pendientes", IDC_RC_EXCEL, 71, 248, 120, 16
     DEFPUSHBUTTON   "Cerrar", IDCANCEL, 403, 248, 50, 16
 END
 
@@ -690,8 +691,8 @@ BEGIN
     CONTROL         "", IDC_U_LISTA, "SysListView32", LISTA, 7, 7, 366, 176
     PUSHBUTTON      "Nuevo...", IDC_U_NUEVO, 7, 190, 50, 16
     PUSHBUTTON      "Editar...", IDC_U_EDITAR, 61, 190, 50, 16
-    PUSHBUTTON      "Cambiar contraseña...", IDC_U_CLAVE, 115, 190, 86, 16
-    PUSHBUTTON      "Código de recuperación...", IDC_U_CODIGO, 205, 190, 104, 16
+    PUSHBUTTON      "Cambiar contraseña...", IDC_U_CLAVE, 115, 190, 92, 16
+    PUSHBUTTON      "Código de recuperación...", IDC_U_CODIGO, 211, 190, 104, 16
     PUSHBUTTON      "Cerrar", IDCANCEL, 323, 190, 50, 16
 END
 
@@ -726,7 +727,7 @@ BEGIN
     PUSHBUTTON      "Cancelar", IDCANCEL, 240, 72, 50, 14
 END
 
-IDD_NUBE DIALOGEX 0, 0, 330, 238
+IDD_NUBE DIALOGEX 0, 0, 330, 240
 STYLE ESTILO_MODAL
 CAPTION "Google Drive: respaldos y otras computadoras"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -735,14 +736,15 @@ BEGIN
     PUSHBUTTON      "Conectar con Google Drive", IDC_N_CONECTAR, 10, 80, 110, 18
     PUSHBUTTON      "Guardar ahora", IDC_N_SINCRONIZAR, 126, 80, 80, 18
     PUSHBUTTON      "Respaldos...", IDC_N_RESPALDOS, 212, 80, 80, 18
-    GROUPBOX        "Aplicación de Google (solo la primera vez; vea el manual)", IDC_STATIC, 10, 108, 310, 100
-    LTEXT           "Si el programa ya trae estos datos, no hace falta escribir nada. Si no, cópielos de Google Cloud (Credenciales, ID de cliente de tipo Escritorio).", IDC_STATIC, 18, 120, 294, 24
-    LTEXT           "ID de cliente:", IDC_STATIC, 18, 150, 70, 8
-    EDITTEXT        IDC_N_CLIENTE, 90, 148, 222, 14, ES_AUTOHSCROLL
-    LTEXT           "Secreto de cliente:", IDC_STATIC, 18, 170, 70, 8
-    EDITTEXT        IDC_N_SECRETO, 90, 168, 222, 14, ES_AUTOHSCROLL
-    PUSHBUTTON      "Guardar estos datos", IDC_N_GUARDAR, 232, 188, 80, 14
-    PUSHBUTTON      "Cerrar", IDCANCEL, 270, 216, 50, 16
+    PUSHBUTTON      "Opciones avanzadas", IDC_N_AVANZADO, 10, 108, 84, 16
+    PUSHBUTTON      "Cerrar", IDCANCEL, 270, 108, 50, 16
+    GROUPBOX        "Aplicación de Google (solo la primera vez; vea el manual)", IDC_N_AV1, 10, 132, 310, 100
+    LTEXT           "Si el programa ya trae estos datos, no hace falta escribir nada. Si no, cópielos de Google Cloud (Credenciales, ID de cliente de tipo Escritorio).", IDC_N_AV2, 18, 144, 294, 24
+    LTEXT           "ID de cliente:", IDC_N_AV3, 18, 174, 70, 8
+    EDITTEXT        IDC_N_CLIENTE, 90, 172, 222, 14, ES_AUTOHSCROLL
+    LTEXT           "Secreto de cliente:", IDC_N_AV4, 18, 194, 70, 8
+    EDITTEXT        IDC_N_SECRETO, 90, 192, 222, 14, ES_AUTOHSCROLL
+    PUSHBUTTON      "Guardar estos datos", IDC_N_GUARDAR, 232, 212, 80, 14
 END
 
 IDD_RESPALDOS_NUBE DIALOGEX 0, 0, 400, 240
@@ -752,8 +754,8 @@ FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
     LTEXT           "Se guardan todos los de las últimas 48 horas, uno por día del último mes y uno por mes de antes.", IDC_RN_INFO, 7, 7, 386, 10
     CONTROL         "", IDC_RN_LISTA, "SysListView32", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP, 7, 20, 386, 190
-    PUSHBUTTON      "Restaurar este respaldo...", IDC_RN_RESTAURAR, 7, 218, 100, 16
-    PUSHBUTTON      "Guardar una copia en la PC...", IDC_RN_DESCARGAR, 112, 218, 110, 16
+    PUSHBUTTON      "Restaurar este respaldo...", IDC_RN_RESTAURAR, 7, 218, 108, 16
+    PUSHBUTTON      "Guardar una copia en la PC...", IDC_RN_DESCARGAR, 120, 218, 120, 16
     PUSHBUTTON      "Cerrar", IDCANCEL, 343, 218, 50, 16
 END
 
@@ -792,15 +794,15 @@ BEGIN
     PUSHBUTTON      "Cancelar", IDCANCEL, 240, 170, 50, 18
 END
 
-IDD_APERTURA DIALOGEX 0, 0, 290, 132
+IDD_APERTURA DIALOGEX 0, 0, 290, 116
 STYLE ESTILO_MODAL
 CAPTION "Apertura de caja"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    LTEXT           "", IDC_AP_INFO, 10, 10, 270, 30
-    LTEXT           "Dinero con que abre hoy (L):", IDC_STATIC, 10, 51, 104, 8
-    EDITTEXT        IDC_AP_MONTO, 118, 47, 90, 17, NUM
-    LTEXT           "", IDC_AP_DIFERENCIA, 10, 72, 270, 20
-    DEFPUSHBUTTON   "Registrar apertura", IDOK, 140, 106, 80, 18
-    PUSHBUTTON      "Más tarde", IDCANCEL, 226, 106, 54, 18
+    LTEXT           "", IDC_AP_INFO, 10, 10, 270, 20
+    LTEXT           "Dinero con que abre hoy (L):", IDC_STATIC, 10, 42, 104, 8
+    EDITTEXT        IDC_AP_MONTO, 118, 38, 90, 17, NUM
+    LTEXT           "", IDC_AP_DIFERENCIA, 10, 62, 270, 18
+    DEFPUSHBUTTON   "Registrar apertura", IDOK, 140, 90, 80, 18
+    PUSHBUTTON      "Más tarde", IDCANCEL, 226, 90, 54, 18
 END

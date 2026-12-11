@@ -38,9 +38,9 @@ public:
                       {L"Dirección", 110},
                       {L"Tipo", 70},
                       {L"RTN", 76},
-                      {L"Carnet IHCAFE", 60},
-                      {L"El beneficio le debe", 74, true},
-                      {L"Le debe al beneficio", 74, true}});
+                      {L"IHCAFE", 60},
+                      {L"Le debemos", 74, true},
+                      {L"Nos debe", 74, true}});
         ponerFuente(h_, IDC_C_MODO, fuenteNegrita());
         colorTexto(IDC_C_MODO, COLOR_CAFE);
         nuevo();

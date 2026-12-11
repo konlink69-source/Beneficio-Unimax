@@ -561,6 +561,27 @@ void verConstanciaDeposito(HWND padre, long depositoId) {
     mostrarLienzo(padre, l, W(titulo), std::move(botones));
 }
 
+void verReciboVenta(HWND padre, const Venta& v) {
+    Lienzo l;
+    if (!intentar(padre, [&] {
+            const auto c = repo().clientePorId(v.clienteId);
+            if (!c) throw ErrorNegocio("El comprador de la venta no existe.");
+            l = lienzoVenta(repo().empresa(), v, *c);
+        }))
+        return;
+    const std::wstring titulo = L"Recibo de venta No. " + std::to_wstring(v.numero);
+    std::vector<BotonVisor> botones;
+    botones.push_back({L"Imprimir", 110, [l, titulo](HWND h) {
+                           const std::wstring impresora = impresoraConfigurada();
+                           if (impresora.empty()) throw ErrorNegocio("No hay una impresora conectada.");
+                           std::string error;
+                           CursorEspera espera;
+                           if (!imprimirLienzo(l, impresora, 1, titulo, std::wstring(), error)) throw std::runtime_error(error);
+                           mostrarInfo(h, "El recibo se envió a la impresora \"" + U(impresora) + "\".");
+                       }});
+    mostrarLienzo(padre, l, titulo, std::move(botones));
+}
+
 void generarReporteGeneral(HWND padre, const Fecha& hasta) {
     Documento doc;
     const Fecha desde = inicioCosecha(hasta);

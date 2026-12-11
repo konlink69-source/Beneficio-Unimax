@@ -48,6 +48,8 @@ INT_PTR CALLBACK DialogoModal::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_NOTIFY: {
             if (!self) return FALSE;
+            if (reinterpret_cast<NMHDR*>(lp)->code == DTN_DATETIMECHANGE)
+                actualizarFormatoFecha(reinterpret_cast<NMHDR*>(lp)->hwndFrom);
             LRESULT r = 0;
             if (self->alNotificar(reinterpret_cast<NMHDR*>(lp), r)) {
                 SetWindowLongPtrW(h, DWLP_MSGRESULT, r);
@@ -417,8 +419,17 @@ private:
 class DlgApertura : public DialogoModal {
 protected:
     void alIniciar() override {
-        r_ = repo().resumenCaja(Fecha::hoy());
-        ponerTexto(h_, IDC_AP_INFO, "Antes de empezar, cuente el dinero que hay en la caja.\nEn el cierre anterior quedaron " +
+        const Fecha hoy = Fecha::hoy();
+        r_ = repo().resumenCaja(hoy);
+        // Si el día anterior no se cerró, el monto viene de sumar sus movimientos, no de un cierre.
+        bool huboCierre = r_.cierreAnterior.has_value();
+        try {
+            if (repo().diaSinCerrar(hoy)) huboCierre = false;
+        } catch (...) {
+        }
+        origen_ = huboCierre ? "el cierre anterior" : "el día anterior";
+        ponerTexto(h_, IDC_AP_INFO, "Antes de empezar, cuente el dinero que hay en la caja.\n" +
+                                        std::string(huboCierre ? "En el cierre anterior quedaron " : "Del día anterior quedaron ") +
                                         formatoLempiras(r_.saldoAnterior) + ".");
         ponerFuente(h_, IDC_AP_MONTO, fuente(tamanoLetra() * 1.3, true));
         ponerFuente(h_, IDC_AP_DIFERENCIA, fuenteNegrita());
@@ -430,12 +441,12 @@ protected:
             if (!m) {
                 ponerTexto(h_, IDC_AP_DIFERENCIA, "");
             } else if (*m == r_.saldoAnterior) {
-                ponerTexto(h_, IDC_AP_DIFERENCIA, "Coincide con lo que quedó en el cierre anterior.");
+                ponerTexto(h_, IDC_AP_DIFERENCIA, "Coincide con lo que quedó en " + origen_ + ".");
                 colorTexto(IDC_AP_DIFERENCIA, COLOR_VERDE);
             } else {
                 const Centavos d = *m - r_.saldoAnterior;
                 ponerTexto(h_, IDC_AP_DIFERENCIA, "Hay " + formatoLempiras(d > 0 ? d : -d) + (d > 0 ? " más" : " menos") +
-                                                      " de lo que quedó en el cierre anterior.");
+                                                      " de lo que quedó en " + origen_ + ".");
                 colorTexto(IDC_AP_DIFERENCIA, COLOR_ROJO);
             }
             return true;
@@ -449,13 +460,14 @@ protected:
             return false;
         }
         if (*m != r_.saldoAnterior &&
-            !confirmar(h_, "No coincide con el cierre anterior. ¿Registrar la apertura de todas formas?"))
+            !confirmar(h_, "No coincide con lo que quedó en " + origen_ + ". ¿Registrar la apertura de todas formas?"))
             return false;
         return intentar(h_, [&] { repo().registrarApertura(Fecha::hoy(), *m); });
     }
 
 private:
     ResumenCaja r_;
+    std::string origen_;
 };
 
 }  // namespace
@@ -629,7 +641,7 @@ public:
 protected:
     void alIniciar() override {
         lvConfigurar(h_, IDC_RC_LISTA,
-                     {{L"Situación", 80}, {L"Cliente", 110}, {L"Tipo", 62}, {L"Concepto", 110}, {L"Fecha de pago", 54},
+                     {{L"Situación", 80}, {L"Cliente", 110}, {L"Tipo", 62}, {L"Concepto", 110}, {L"Vence", 54},
                       {L"Saldo", 64, true}});
         std::string t = "Hoy es " + r_.hoy.texto() + ".\n";
         if (!r_.hayDeudasUrgentes()) t += "No hay deudas vencidas ni por vencer en los próximos " +
@@ -660,6 +672,11 @@ protected:
         agregar(r_.vencidas);
         agregar(r_.venceHoy);
         agregar(r_.proximas);
+        // Sin pagos ni cobros cercanos no se muestra la tabla vacía: la ventana queda pequeña.
+        if (r_.vencidas.empty() && r_.venceHoy.empty() && r_.proximas.empty()) {
+            ShowWindow(GetDlgItem(h_, IDC_RC_LISTA), SW_HIDE);
+            quitarEspacio(h_, 50, 192);
+        }
     }
     bool alComando(int id, int) override {
         if (id == IDC_RC_IR) {

@@ -5,6 +5,7 @@
 #include "win/App.h"
 #include "win/Buscador.h"
 #include "win/Dialogos.h"
+#include "win/Impresion.h"
 #include "win/Periodo.h"
 #include "win/Paginas.h"
 #include "win/Sesion.h"
@@ -75,6 +76,9 @@ public:
             case IDC_V_ANULAR:
                 anular();
                 return true;
+            case IDC_V_RECIBO:
+                verRecibo();
+                return true;
             default:
                 return false;
         }
@@ -84,6 +88,10 @@ public:
         if (periodo_.notificacion(nm)) {
             listar();
             r = 0;
+            return true;
+        }
+        if (nm->idFrom == IDC_V_LISTA && nm->code == NM_DBLCLK) {
+            verRecibo();
             return true;
         }
         if (nm->idFrom == IDC_V_LISTA) return colorearFilas(nm, colores_, r);
@@ -197,9 +205,18 @@ private:
         if (total - v.recibido > 0) pregunta += "\nQueda por cobrar: " + formatoLempiras(total - v.recibido);
         if (!confirmar(h_, pregunta)) return;
         if (!intentar(h_, [&] { repo().registrarVenta(v); })) return;
-        mostrarInfo(h_, "Venta No. " + std::to_string(v.numero) + " registrada.");
+        const bool verlo = confirmar(h_, "Venta No. " + std::to_string(v.numero) +
+                                             " registrada.\n\n¿Ver el recibo para imprimirlo y dárselo al comprador?");
         limpiar();
         alMostrar();
+        if (verlo) verReciboVenta(h_, v);
+    }
+
+    void verRecibo() {
+        const long id = static_cast<long>(lvDatoSeleccionado(h_, IDC_V_LISTA, 0));
+        for (const auto& v : ventas_)
+            if (v.id == id) return verReciboVenta(h_, v);
+        mostrarAviso(h_, "Seleccione una venta de la lista.");
     }
 
     void anular() {

@@ -198,7 +198,7 @@ private:
                       formatoDecimal(aQuintales(h.libras[CAFE_UVA]), 2) + " qq  ·  " + formatoLempiras(h.monto[CAFE_UVA]),
                       {{"Este mes", formatoLibras(datos_.delMes.libras[CAFE_UVA])},
                        {"Cosecha", formatoLibras(datos_.deCosecha.libras[CAFE_UVA])},
-                       {"Comprobantes", std::to_string(h.comprobantesUva)}});
+                       {"Comprobantes hoy", std::to_string(h.comprobantesUva)}});
     }
 
     void tarjetaPergamino(HDC dc, const RECT& r) {
@@ -208,14 +208,14 @@ private:
                       "Húmedo " + formatoLibras(h.libras[CAFE_HUMEDO]) + "  ·  Seco " + formatoLibras(h.libras[CAFE_SECO]),
                       {{"Este mes", formatoLibras(datos_.delMes.librasPergamino())},
                        {"Cosecha", formatoLibras(datos_.deCosecha.librasPergamino())},
-                       {"Comprobantes", std::to_string(h.comprobantesPergamino)}});
+                       {"Comprobantes hoy", std::to_string(h.comprobantesPergamino)}});
     }
 
     void tarjetaCaja(HDC dc, const RECT& r) {
             const bool baja = saldoCaja_ < minimo_;
             indicador(dc, r, Z_CAJA, "Caja", caja_.cierre ? "Cerrada con" : "Hay en caja", formatoLempiras(saldoCaja_),
                       baja ? tema::ROJO : tema::VERDE,
-                      saldoCaja_ < 0 ? std::string("¡En negativo! Registre la entrada de dinero en Caja.")
+                      saldoCaja_ < 0 ? std::string("¡En negativo! Revise la caja.")
                       : baja ? "¡Caja baja! El mínimo es " + formatoLempiras(minimo_) : "Mínimo " + formatoLempiras(minimo_),
                       {{"Inicial", formatoLempiras(caja_.saldoInicial)},
                        {"Entradas", formatoLempiras(caja_.ingresos), tema::VERDE},

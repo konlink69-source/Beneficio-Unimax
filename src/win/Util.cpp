@@ -63,7 +63,31 @@ void soloLectura(HWND dlg, int id, bool si) { SendDlgItemMessageW(dlg, id, EM_SE
 void enfocar(HWND dlg, int id) { SendMessageW(dlg, WM_NEXTDLGCTL, reinterpret_cast<WPARAM>(GetDlgItem(dlg, id)), TRUE); }
 
 // ================================================================ Fechas
-void configurarFecha(HWND dlg, int id) { DateTime_SetFormat(GetDlgItem(dlg, id), L"dd/MM/yyyy"); }
+void configurarFecha(HWND dlg, int id) { actualizarFormatoFecha(GetDlgItem(dlg, id)); }
+
+void quitarEspacio(HWND dlg, int desde, int alto) {
+    RECT r{0, desde, 0, desde + alto};
+    MapDialogRect(dlg, &r);
+    const int y0 = r.top, dy = r.bottom - r.top;
+    if (dy <= 0) return;
+    for (HWND c = GetWindow(dlg, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT)) {
+        RECT rc;
+        GetWindowRect(c, &rc);
+        MapWindowPoints(HWND_DESKTOP, dlg, reinterpret_cast<POINT*>(&rc), 2);
+        if (rc.top >= y0) SetWindowPos(c, nullptr, rc.left, rc.top - dy, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    RECT w;
+    GetWindowRect(dlg, &w);
+    SetWindowPos(dlg, nullptr, w.left, w.top + dy / 2, w.right - w.left, w.bottom - w.top - dy, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void actualizarFormatoFecha(HWND fecha) {
+    if (!fecha) return;
+    SYSTEMTIME st{};
+    // Sin la casilla marcada Windows muestra una fecha gris que parece puesta: se muestra "Sin fecha".
+    const bool sinFecha = (GetWindowLongW(fecha, GWL_STYLE) & DTS_SHOWNONE) && DateTime_GetSystemtime(fecha, &st) != GDT_VALID;
+    DateTime_SetFormat(fecha, sinFecha ? L"'Sin fecha'" : L"dd/MM/yyyy");
+}
 
 Fecha leerFecha(HWND dlg, int id) {
     SYSTEMTIME st{};
@@ -83,6 +107,7 @@ void ponerFecha(HWND dlg, int id, const Fecha& f) {
     st.wMonth = static_cast<WORD>(f.mes);
     st.wDay = static_cast<WORD>(f.dia);
     DateTime_SetSystemtime(GetDlgItem(dlg, id), GDT_VALID, &st);
+    actualizarFormatoFecha(GetDlgItem(dlg, id));
 }
 
 void ponerFechaOpc(HWND dlg, int id, const std::optional<Fecha>& f) {
@@ -92,6 +117,7 @@ void ponerFechaOpc(HWND dlg, int id, const std::optional<Fecha>& f) {
         // Primero se pone una fecha válida para que, al marcar la casilla, aparezca hoy.
         ponerFecha(dlg, id, Fecha::hoy());
         DateTime_SetSystemtime(GetDlgItem(dlg, id), GDT_NONE, nullptr);
+        actualizarFormatoFecha(GetDlgItem(dlg, id));
     }
 }
 

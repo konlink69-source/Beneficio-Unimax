@@ -198,7 +198,7 @@ void dibujarLogo(HDC dc, const RECT& area, float opacidad) {
                 static_cast<INT>(logo->GetHeight()), Gdiplus::UnitPixel, &atributos);
 }
 
-constexpr float OPACIDAD_LOGO = 0.085f;
+constexpr float OPACIDAD_LOGO = 0.06f;  // tenue: no debe estorbar la lectura de las etiquetas
 
 // Dibuja el fondo completo de una ventana: color, tarjetas, marcos de tablas y el logo encima.
 void dibujarFondo(HWND dlg, Datos& d, HDC dc, const RECT& r) {
@@ -683,6 +683,10 @@ bool dibujarBoton(const DRAWITEMSTRUCT* d) {
     rectRedondeado(mem, rb, std::min(escalaPx(8), h / 2), relleno, borde, foco && !apagado && tipo != BOTON_PRINCIPAL ? 2 : 1);
 
     HFONT f = reinterpret_cast<HFONT>(SendMessageW(d->hwndItem, WM_GETFONT, 0, 0));
+    // Todos los botones con letra negrita, también los de las ventanas pequeñas (como en las pestañas).
+    LOGFONTW lfb{};
+    if (f && GetObjectW(f, sizeof lfb, &lfb) && lfb.lfWeight < FW_SEMIBOLD)
+        f = fuente(std::abs(lfb.lfHeight) * 72.0 / GetDeviceCaps(mem, LOGPIXELSY), true);
     HGDIOBJ fa = SelectObject(mem, f);
     SetBkMode(mem, TRANSPARENT);
     SetTextColor(mem, letra);

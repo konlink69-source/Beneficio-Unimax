@@ -48,7 +48,7 @@ public:
         mostrarFechas(false);
         lvConfigurar(h_, IDC_H_CLIENTES, {{L"Cliente", 150}, {L"Facturas", 34, true}});
         lvConfigurar(h_, IDC_H_LISTA,
-                     {{L"No.", 60}, {L"Tipo", 70}, {L"Fecha", 66}, {L"Total", 90, true}, {L"Saldo", 80, true}});
+                     {{L"No.", 56}, {L"Cliente", 130}, {L"Tipo", 56}, {L"Fecha", 56}, {L"Total", 76, true}, {L"Saldo", 70, true}});
         // Ícono de carpeta en la lista de clientes.
         HIMAGELIST iconos = ImageList_Create(GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
                                              ILC_COLOR32 | ILC_MASK, 1, 1);
@@ -252,7 +252,7 @@ private:
             if (carpeta_ != TODOS && f.clienteId != carpeta_) continue;
 
             lvAgregar(h_, IDC_H_LISTA,
-                      {f.numeroTexto(), f.categoria == CATEGORIA_UVA ? "Uva" : "Pergamino", f.fecha.texto(),
+                      {f.numeroTexto(), f.clienteNombre, f.categoria == CATEGORIA_UVA ? "Uva" : "Pergamino", f.fecha.texto(),
                        formatoLempiras(f.total), f.anulada ? "Anulado" : (f.saldo > 0 ? formatoLempiras(f.saldo) : "Pagado")},
                       f.id);
             if (f.anulada) {

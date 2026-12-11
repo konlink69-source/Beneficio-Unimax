@@ -31,9 +31,14 @@ bool vacio(HWND dlg, int id);
 void habilitar(HWND dlg, int id, bool si);
 void soloLectura(HWND dlg, int id, bool si);
 void enfocar(HWND dlg, int id);
+// Sube los controles que están desde "desde" hacia abajo y achica la ventana "alto" (unidades de
+// diálogo). Para no dejar huecos cuando una parte de la ventana no se usa.
+void quitarEspacio(HWND dlg, int desde, int alto);
 
 // ------------------------------------------------ Fechas (SysDateTimePick32)
 void configurarFecha(HWND dlg, int id);
+// Con casilla y sin marcar muestra "Sin fecha"; marcada, la fecha. Se llama al cambiar la casilla.
+void actualizarFormatoFecha(HWND fecha);
 Fecha leerFecha(HWND dlg, int id);
 std::optional<Fecha> leerFechaOpc(HWND dlg, int id);
 void ponerFecha(HWND dlg, int id, const Fecha& f);

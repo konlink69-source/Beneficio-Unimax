@@ -53,6 +53,9 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
 Lienzo lienzoDeposito(const Empresa& e, const Deposito& d, const Cliente& c,
                       const std::vector<LiquidacionDeposito>& ventas = {});
 
+// Recibo de venta: el café que el beneficio le vende a un comprador (exportadora, otro beneficio).
+Lienzo lienzoVenta(const Empresa& e, const Venta& v, const Cliente& c);
+
 // Informe del día: libras y quintales de uva y pergamino (hoy, el mes y la cosecha).
 // Café en bodega por tipo (compras menos ventas) hasta una fecha.
 Lienzo lienzoInventario(const Empresa& e, const Fecha& hasta, const Inventario& inv);

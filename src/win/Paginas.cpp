@@ -345,6 +345,8 @@ INT_PTR CALLBACK Pagina::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (!self) return FALSE;
             if (reinterpret_cast<NMHDR*>(lp)->code == NM_SETFOCUS)
                 self->asegurarVisible(reinterpret_cast<NMHDR*>(lp)->hwndFrom);
+            if (reinterpret_cast<NMHDR*>(lp)->code == DTN_DATETIMECHANGE)
+                actualizarFormatoFecha(reinterpret_cast<NMHDR*>(lp)->hwndFrom);
             LRESULT r = 0;
             bool atendido = false;
             intentar(h, [&] { atendido = self->alNotificar(reinterpret_cast<NMHDR*>(lp), r); });

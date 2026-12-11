@@ -1173,6 +1173,7 @@ static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
     CHECK_EQ(filas.size(), static_cast<size_t>(4));  // p1, u1, la anterior y la del depósito
     CHECK(!docReporteCompras(emp, hoy.sumarDias(-30), hoy, repo.facturas(hoy.sumarDias(-30), hoy), filas).tablas.empty());
     CHECK(!docReporteVentas(emp, hoy, hoy, repo.ventas(hoy, hoy)).tablas.empty());
+    CHECK(lienzoVenta(emp, repo.ventas(hoy, hoy).at(0), comp).elementos.size() > 20);
     FiltroDeudas todas;
     CHECK(!docDeudasPendientes(emp, repo.deudas(todas), hoy).tablas.empty());
     CHECK(!docReporteGeneral(emp, hoy.sumarDias(-30), hoy, resumirPorDia(filas)).tablas.empty());
@@ -1443,6 +1444,30 @@ int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
 #endif
     if (argc > 2 && std::strcmp(argv[1], "--documento") == 0) return vistaDocumento(argv[2]);
+    if (argc > 1 && std::strcmp(argv[1], "--venta") == 0) {
+        // Recibo de venta de ejemplo: pruebas --venta | python tools/vista_comprobante.py salida.png
+        Empresa e;
+        e.rtn = "08019002267079";
+        e.direccion = "Marcala, La Paz";
+        e.telefono = "2764-0000";
+        Venta v;
+        v.numero = 15;
+        v.fecha = Fecha(2026, 12, 5);
+        v.tipoCafe = CAFE_SECO;
+        v.libras = 4500;
+        v.precioLibra = 68.5;
+        v.total = 30825000;
+        v.recibido = 20000000;
+        v.saldo = v.total - v.recibido;
+        v.vencimientoSaldo = Fecha(2026, 12, 20);
+        v.observaciones = "Entregado en camión placa HAB-1234";
+        Cliente c;
+        c.nombre = "Exportadora de Café del Sur";
+        c.dni = "08019010123456";
+        c.telefono = "2234-5678";
+        std::cout << lienzoJson(lienzoVenta(e, v, c));
+        return 0;
+    }
     if (argc > 1 && std::strcmp(argv[1], "--deposito") == 0) {
         // Constancia de depósito de ejemplo: pruebas --deposito | python tools/vista_comprobante.py salida.png
         Empresa e;

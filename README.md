@@ -35,7 +35,7 @@ Este año o Elegir fechas).
 | **Precio del día** | Precio por libra de cada tipo de café para cada fecha. Se puede escribir por libra o por quintal (el otro se calcula solo). Se pone solo en los comprobantes del día y se puede cambiar en un comprobante en particular. |
 | **Deudas** | Cuentas **aparte de uva y de pergamino** (el saldo de una factura va a su cuenta; en préstamos se elige). Lo que **el beneficio debe** (saldos de comprobantes, dinero recibido) y lo que **le deben al beneficio** (préstamos, adelantos, saldos de ventas). Registra abonos, muestra vencidas en rojo y permite anular. |
 | **Caja** | **Apertura** (dinero con que abre, comparado con el cierre anterior) + entradas − salidas = **debe haber en caja**. Muestra las entradas y salidas de la cuenta de **uva**, de **pergamino** y otras. Se escribe el **dinero contado** y se **cierra la caja**; lo contado pasa a ser el saldo inicial del día siguiente. Todas las compras, abonos, préstamos y ventas se anotan solos en la caja. |
-| **Ventas** | Venta de café a exportadoras u otros compradores (con cobro total o parcial). |
+| **Ventas** | Venta de café a exportadoras u otros compradores (con cobro total o parcial). Cada venta tiene su **recibo impreso** para el comprador (al registrarla, con *Ver recibo* o con doble clic en la lista). |
 | **Reportes** | Compras del período, ventas del período, caja por día, cierre de un día, deudas pendientes y estado de cuenta de un cliente (en Excel), informe del día y **café en bodega** (en pantalla e imprimible). |
 | **Configuración** | Datos de la empresa para los comprobantes, saldo inicial de caja, primer número de factura de uva y de pergamino (cada uno el suyo), recordatorio diario, impresora, respaldo de la base de datos y Google Drive. |
 

@@ -39,7 +39,7 @@ public:
                       {L"Origen", 50},
                       {L"Concepto", 130},
                       {L"Fecha", 50},
-                      {L"Fecha de pago", 54},
+                      {L"Vence", 54},
                       {L"Monto", 62, true},
                       {L"Saldo", 62, true},
                       {L"Estado", 80}});

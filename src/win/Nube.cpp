@@ -807,11 +807,18 @@ namespace {
 
 class DialogoNube : public DialogoModal {
 protected:
-    void alIniciar() override { refrescar(); }
+    void alIniciar() override {
+        refrescar();
+        // Los datos técnicos de la aplicación de Google quedan escondidos, salvo que falten.
+        mostrarAvanzado(GoogleDrive::instancia().cliente().id.empty());
+    }
 
     bool alComando(int id, int) override {
         auto& g = GoogleDrive::instancia();
         switch (id) {
+            case IDC_N_AVANZADO:
+                mostrarAvanzado(!avanzado_);
+                return true;
             case IDC_N_CONECTAR:
                 if (g.conectado()) {
                     if (!confirmar(h_, "¿Desconectar esta computadora de Google Drive?\n\nLos datos que ya están en Drive "
@@ -852,6 +859,21 @@ protected:
     }
 
 private:
+    bool avanzado_ = true;
+    void mostrarAvanzado(bool si) {
+        if (si == avanzado_) return;
+        avanzado_ = si;
+        for (int id : {IDC_N_AV1, IDC_N_AV2, IDC_N_AV3, IDC_N_AV4, IDC_N_CLIENTE, IDC_N_SECRETO, IDC_N_GUARDAR})
+            ShowWindow(GetDlgItem(h_, id), si ? SW_SHOW : SW_HIDE);
+        ponerTexto(h_, IDC_N_AVANZADO, si ? "Ocultar opciones" : "Opciones avanzadas");
+        RECT r{0, 0, 0, 108};  // alto de la parte avanzada (de 132 a 240)
+        MapDialogRect(h_, &r);
+        RECT w;
+        GetWindowRect(h_, &w);
+        SetWindowPos(h_, nullptr, 0, 0, w.right - w.left, w.bottom - w.top + (si ? r.bottom : -r.bottom),
+                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
     void guardarCliente(bool avisar) {
         auto& g = GoogleDrive::instancia();
         const ClienteGoogle actual = g.cliente();

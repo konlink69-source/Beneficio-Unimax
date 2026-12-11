@@ -122,7 +122,7 @@ private:
             ponerTexto(h_, IDC_K_APERTURA, formatoMonto(*resumen_.apertura));
             const Centavos dif = *resumen_.apertura - resumen_.saldoAnterior;
             if (dif == 0) {
-                ponerTexto(h_, IDC_K_APERTURA_INFO, "Apertura registrada: coincide con el cierre anterior.");
+                ponerTexto(h_, IDC_K_APERTURA_INFO, "Apertura registrada: coincide con lo que quedó.");
                 colorTexto(IDC_K_APERTURA_INFO, COLOR_VERDE);
             } else {
                 ponerTexto(h_, IDC_K_APERTURA_INFO, "Abre con " + formatoLempiras(dif > 0 ? dif : -dif) +
@@ -164,7 +164,8 @@ private:
             App::instancia().actualizarCaja();
             if (App::instancia().cajaBaja())
                 aviso = "¡Atención! Hay " + formatoLempiras(resumen_.cierre ? resumen_.cierre->efectivoContado : resumen_.esperado) +
-                        " en caja, menos del mínimo de " + formatoLempiras(App::instancia().minimoCaja()) + ". " + aviso;
+                        " en caja, menos del mínimo de " + formatoLempiras(App::instancia().minimoCaja()) + "." +
+                        (aviso.empty() ? "" : "\n" + aviso);
         }
         ponerTexto(h_, IDC_K_AVISO, aviso);
 
