@@ -36,6 +36,7 @@ enum IndicePagina {
     PAG_CONFIG,
     PAG_DEPOSITOS,
     PAG_INICIO,  // panel con el resumen del día (se muestra al abrir)
+    PAG_BITACORA,  // historial de quién hizo qué (enlace pequeño abajo del menú)
     NUM_PAGINAS
 };
 

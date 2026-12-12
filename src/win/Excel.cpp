@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "win/App.h"
+#include "win/Nube.h"
 
 namespace bu::win {
 
@@ -325,6 +326,8 @@ std::wstring generarDocumento(const Documento& doc, bool tambienPdf, bool mostra
         }
         throw;
     }
+    if (!Nube::instancia().soloConsulta())
+        repo().anotar("Documento", "Abrió en Excel: " + doc.nombreArchivo, U(destino) + (tambienPdf ? " (también en PDF)" : ""));
     if (!faltantes.empty()) {
         std::string lista;
         for (const auto& n : faltantes) lista += "\n  • " + n;

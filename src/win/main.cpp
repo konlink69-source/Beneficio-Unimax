@@ -58,6 +58,7 @@ constexpr int ZONA_USUARIO = 100;
 constexpr int ZONA_NUBE = 101;
 constexpr int ZONA_CAJA = 102;
 constexpr int ZONA_CONSULTA = 103;
+constexpr int ZONA_BITACORA = 104;
 
 // Convierte píxeles de diseño (a 96 ppp) a píxeles de la pantalla.
 int escala(int valor) {
@@ -250,6 +251,7 @@ void pintarMarco(HWND h, HDC dc) {
     for (const auto& it : ITEMS)
         if (it.pagina == g.actual) titulo = it.nombre;
     if (g.actual == PAG_FACTURA) titulo = "Comprobante de compra";
+    if (g.actual == PAG_BITACORA) titulo = "Bitácora";
     RECT rt{menu + margenContenido(), 0, r.right / 2, barra};
     tema::texto(dc, titulo, rt, fuente(tamanoLetra() * 1.7, true), RGB(255, 250, 242), DT_LEFT | DT_VCENTER);
 
@@ -356,6 +358,20 @@ void pintarMarco(HWND h, HDC dc) {
             SelectObject(dc, a);
         }
         g.zonas.push_back({rc, ZONA_NUBE});
+        // Bitácora: un ícono pequeño y suave encima de la nube.
+        RECT rbi{escala(8), rc.top - escala(40), menu - escala(8), rc.top - escala(4)};
+        if (iconos && rbi.top > y + escala(10)) {
+            const bool activa = g.actual == PAG_BITACORA;
+            if (activa || g.encima == ZONA_BITACORA)
+                tema::rectRedondeado(dc, rbi, escala(8), activa ? tema::SELECCION : RGB(250, 246, 240),
+                                     activa ? tema::SELECCION : RGB(250, 246, 240));
+            HGDIOBJ a = SelectObject(dc, tema::fuenteIconos(escala(15)));
+            SetTextColor(dc, activa ? tema::CAFE : tema::TEXTO_SUAVE);
+            const wchar_t ic[2] = {0xE81C, 0};  // historial
+            DrawTextW(dc, ic, 1, &rbi, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            SelectObject(dc, a);
+            g.zonas.push_back({rbi, ZONA_BITACORA});
+        }
     } else if (rn.top > y + escala(10)) {
         if (g.encima == ZONA_NUBE) tema::rectRedondeado(dc, rn, escala(8), RGB(250, 246, 240), RGB(250, 246, 240));
         if (iconos) {
@@ -377,6 +393,31 @@ void pintarMarco(HWND h, HDC dc) {
         RECT rv{escala(24), r.bottom - escala(24), menu - escala(12), r.bottom - escala(6)};
         tema::texto(dc, "Versión " + std::to_string(VERSION_PROGRAMA), rv, fuente(std::max(7, tamanoLetra() - 2), false),
                     tema::TEXTO_SUAVE, DT_LEFT | DT_VCENTER);
+        // Bitácora: enlace discreto en la esquina, a la derecha de la versión.
+        {
+            const bool activa = g.actual == PAG_BITACORA, sobre = g.encima == ZONA_BITACORA;
+            HFONT fb = fuente(std::max(7, tamanoLetra() - 1), activa);
+            const std::string t = "Bitácora";
+            const int anchoT = tema::anchoTexto(dc, fb, t);
+            const int lado = escala(14);
+            RECT rb{menu - escala(14) - anchoT - lado - escala(14), r.bottom - escala(26), menu - escala(8), r.bottom - escala(4)};
+            if (activa || sobre)
+                tema::rectRedondeado(dc, rb, escala(6), activa ? tema::SELECCION : RGB(250, 246, 240),
+                                     activa ? tema::SELECCION : RGB(250, 246, 240));
+            const COLORREF color = activa || sobre ? tema::CAFE : tema::TEXTO_SUAVE;
+            if (iconos) {
+                RECT ric{rb.left + escala(6), rb.top, rb.left + escala(6) + lado, rb.bottom};
+                HGDIOBJ a = SelectObject(dc, tema::fuenteIconos(escala(12)));
+                SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, color);
+                const wchar_t ic[2] = {0xE81C, 0};  // historial
+                DrawTextW(dc, ic, 1, &ric, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                SelectObject(dc, a);
+            }
+            RECT rtb{rb.left + escala(6) + (iconos ? lado + escala(4) : 0), rb.top, rb.right - escala(4), rb.bottom};
+            tema::texto(dc, t, rtb, fb, color, DT_LEFT | DT_VCENTER);
+            g.zonas.push_back({rb, ZONA_BITACORA});
+        }
     }
 }
 
@@ -402,12 +443,13 @@ void actualizarAyuda(HWND h) {
         for (const auto& it : ITEMS)
             if (it.pagina == z.second) nombre = it.nombre;
         if (z.second == ZONA_NUBE) nombre = "Google Drive: " + Nube::instancia().resumen();
+        if (z.second == ZONA_BITACORA) nombre = "Bitácora: quién hizo qué";
         if (nombre.empty()) continue;
         textos.push_back(W(nombre));
     }
     size_t i = 0;
     for (const auto& z : g.zonas) {
-        bool tiene = z.second == ZONA_NUBE;
+        bool tiene = z.second == ZONA_NUBE || z.second == ZONA_BITACORA;
         for (const auto& it : ITEMS)
             if (it.pagina == z.second) tiene = true;
         if (!tiene || i >= textos.size()) continue;
@@ -477,6 +519,7 @@ bool crearContenido(HWND h) {
     definiciones[PAG_DEPOSITOS] = {IDD_PAG_DEPOSITOS, crearPaginaDepositos};
     definiciones[PAG_REPORTES] = {IDD_PAG_REPORTES, crearPaginaReportes};
     definiciones[PAG_CONFIG] = {IDD_PAG_CONFIG, crearPaginaConfiguracion};
+    definiciones[PAG_BITACORA] = {IDD_PAG_BITACORA, crearPaginaBitacora};
     for (int i = 0; i < NUM_PAGINAS; ++i) {
         auto pagina = definiciones[static_cast<size_t>(i)].second();
         if (!pagina->crear(h, definiciones[static_cast<size_t>(i)].first)) return false;
@@ -547,6 +590,7 @@ void cerrarPrograma(HWND h) {
     if (hayTrabajoSinGuardar() && !confirmar(h, "Hay un comprobante a medio llenar que no se ha guardado.\n\n¿Salir de todas formas?"))
         return;
     if (!g.datosGuardados) {
+        if (!Nube::instancia().soloConsulta()) repo().anotar("Acceso", "Salió del programa");
         App::instancia().respaldoAutomatico();
         Nube::instancia().alSalir(h, "al salir");
     }
@@ -645,6 +689,11 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 else if (z == ZONA_USUARIO) abrirMenuUsuario(h, zona.first);
                 else if (z == ZONA_NUBE) Nube::instancia().dialogoNube(h);
                 else if (z == ZONA_CAJA) mostrarPagina(PAG_CAJA);
+                else if (z == ZONA_BITACORA) {
+                    // Solo los administradores (o con su contraseña) ven lo que hizo cada persona.
+                    if (App::instancia().usuario().esAdministrador() || autorizar(h, "ver la bitácora"))
+                        mostrarPagina(PAG_BITACORA);
+                }
                 else if (z == ZONA_CONSULTA)
                     mostrarInfo(h, "Este equipo está en SOLO CONSULTA: " + Nube::instancia().motivoSoloConsulta() + ".");
                 break;
@@ -678,6 +727,7 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     dialogoUsuarios(h);
                     return 0;
                 case IDM_CERRAR_SESION:
+                    if (!Nube::instancia().soloConsulta()) repo().anotar("Acceso", "Cerró su sesión");
                     ShowWindow(h, SW_HIDE);
                     if (!iniciarSesion(nullptr)) {
                         if (!g.datosGuardados) {
@@ -690,6 +740,8 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     }
                     ShowWindow(h, SW_SHOWMAXIMIZED);
                     InvalidateRect(h, nullptr, TRUE);
+                    // Quien entra no ve la bitácora que dejó abierta otra persona (salvo que sea administrador).
+                    if (g.actual == PAG_BITACORA && !App::instancia().usuario().esAdministrador()) g.actual = PAG_INICIO;
                     if (g.actual >= 0) mostrarPagina(g.actual);
                     return 0;
                 case IDM_ACERCA:

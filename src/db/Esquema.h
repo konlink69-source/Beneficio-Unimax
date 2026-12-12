@@ -8,7 +8,7 @@ namespace bu::db {
 
 enum class Dialecto { Access, SQLite };
 
-constexpr int VERSION_ESQUEMA = 6;  // 5 = depósitos de café, 6 = facturas anteriores sin caja
+constexpr int VERSION_ESQUEMA = 7;  // 5 = depósitos de café, 6 = facturas anteriores sin caja, 7 = bitácora
 
 // Crea las tablas que falten y los datos iniciales. Se puede llamar en cada arranque.
 void crearEsquema(Conexion& c, Dialecto d);

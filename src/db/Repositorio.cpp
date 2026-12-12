@@ -109,7 +109,68 @@ CierreCaja leerCierre(const Sentencia& s) {
 
 int anioActual() { return Fecha::hoy().anio; }
 
+std::string tipoDeudaTexto(TipoDeuda t) { return t == TipoDeuda::PorCobrar ? "nos debe" : "le debemos"; }
+
 }  // namespace
+
+// ================================================================ Bitácora
+void Repositorio::anotar(const std::string& tipo, const std::string& accion, const std::string& detalle) {
+    anotarComo(usuario_, tipo, accion, detalle);
+}
+
+void Repositorio::anotarComo(const std::string& usuario, const std::string& tipo, const std::string& accion,
+                             const std::string& detalle) {
+    try {
+        c_.preparar("INSERT INTO Bitacora (Fecha, Hora, Usuario, Equipo, Tipo, Accion, Detalle) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .pFecha(Fecha::hoy())
+            .pTexto(horaActual())
+            .pTexto(limitarTexto(usuario, 50))
+            .pTexto(limitarTexto(equipo_, 60))
+            .pTexto(limitarTexto(tipo, 30))
+            .pTexto(limitarTexto(accion))
+            .pTexto(limitarTexto(detalle))
+            .ejecutar();
+    } catch (...) {
+        // La bitácora nunca debe impedir trabajar.
+    }
+}
+
+std::vector<EntradaBitacora> Repositorio::bitacora(const Fecha& desde, const Fecha& hasta, const std::string& usuario,
+                                                   const std::string& tipo) {
+    std::string sql =
+        "SELECT Id, Fecha, Hora, Usuario, Equipo, Tipo, Accion, Detalle FROM Bitacora WHERE Fecha >= ? AND Fecha <= ?";
+    if (!usuario.empty()) sql += " AND Usuario = ?";
+    if (!tipo.empty()) sql += " AND Tipo = ?";
+    sql += " ORDER BY Fecha DESC, Hora DESC, Id DESC";
+    auto s = c_.preparar(sql);
+    s.pFecha(desde).pFecha(hasta);
+    if (!usuario.empty()) s.pTexto(usuario);
+    if (!tipo.empty()) s.pTexto(tipo);
+    s.ejecutar();
+    std::vector<EntradaBitacora> r;
+    while (s.siguiente()) {
+        EntradaBitacora e;
+        e.id = s.entero(1);
+        e.fecha = s.fecha(2).value_or(Fecha());
+        e.hora = s.texto(3);
+        e.usuario = s.texto(4);
+        e.equipo = s.texto(5);
+        e.tipo = s.texto(6);
+        e.accion = s.texto(7);
+        e.detalle = s.texto(8);
+        r.push_back(e);
+    }
+    return r;
+}
+
+std::vector<std::string> Repositorio::usuariosEnBitacora() {
+    auto s = c_.preparar("SELECT DISTINCT Usuario FROM Bitacora WHERE Usuario IS NOT NULL ORDER BY Usuario");
+    s.ejecutar();
+    std::vector<std::string> r;
+    while (s.siguiente())
+        if (!s.texto(1).empty()) r.push_back(s.texto(1));
+    return r;
+}
 
 // ================================================================ Configuración
 std::string Repositorio::config(const std::string& clave, const std::string& porDefecto) {
@@ -241,6 +302,7 @@ long Repositorio::guardarCliente(Cliente& c) {
             .pTexto(c.carnet)
             .ejecutar();
         c.id = ultimoId();
+        anotar("Cliente", "Registró al cliente " + c.nombre, "DNI/RTN " + c.dni + (c.telefono.empty() ? "" : ", teléfono " + c.telefono));
     } else {
         c_.preparar("UPDATE Clientes SET Nombre = ?, DNI = ?, Telefono = ?, Direccion = ?, Tipo = ?, Activo = ?, RTN = ?, "
                     "Carnet = ? WHERE Id = ?")
@@ -254,6 +316,9 @@ long Repositorio::guardarCliente(Cliente& c) {
             .pTexto(c.carnet)
             .pEntero(c.id)
             .ejecutar();
+        anotar("Cliente", std::string(c.activo ? "Modificó los datos de " : "Desactivó al cliente ") + c.nombre,
+               "DNI/RTN " + c.dni + (c.telefono.empty() ? "" : ", teléfono " + c.telefono) +
+                   (c.direccion.empty() ? "" : ", " + c.direccion));
     }
     return c.id;
 }
@@ -265,11 +330,15 @@ ResultadoEliminar Repositorio::eliminarCliente(long id) {
         s.pEntero(id).ejecutar();
         if (s.siguiente()) usos += s.entero(1);
     }
+    const auto c = clientePorId(id);
+    const std::string nombre = c ? c->nombre + " (" + c->dni + ")" : "#" + std::to_string(id);
     if (usos > 0) {
         c_.preparar("UPDATE Clientes SET Activo = 0 WHERE Id = ?").pEntero(id).ejecutar();
+        anotar("Cliente", "Desactivó al cliente " + nombre, "Tiene movimientos, por eso no se borró.");
         return ResultadoEliminar::Desactivado;
     }
     c_.preparar("DELETE FROM Clientes WHERE Id = ?").pEntero(id).ejecutar();
+    anotar("Cliente", "Eliminó al cliente " + nombre);
     return ResultadoEliminar::Eliminado;
 }
 
@@ -317,6 +386,11 @@ void Repositorio::guardarPrecios(const PreciosDia& p) {
                 .pDecimal(redondear(p.precioLibra[t], 4))
                 .ejecutar();
     }
+    std::string detalle;
+    for (int t = 1; t <= NUM_TIPOS_CAFE; ++t)
+        if (p.tiene(t))
+            detalle += (detalle.empty() ? "" : "; ") + std::string(nombreTipoCafe(t)) + ": L " + formatoDecimal(p.precioLibra[t], 2) + "/lb";
+    anotar("Precios", "Guardó los precios del " + p.fecha.texto(), detalle);
     tx.confirmar();
 }
 
@@ -390,6 +464,17 @@ long Repositorio::registrarFactura(Factura& f) {
 
     db::Transaccion tx(c_);
     insertarFactura(f, *cliente);
+    {
+        std::string cafe;
+        for (const auto& l : f.lineas)
+            cafe += (cafe.empty() ? "" : "; ") + std::string(nombreTipoCafe(l.tipoCafe)) + " " + formatoDecimal(l.libras, 2) + " lb";
+        anotar("Compra",
+               std::string(f.sinCaja ? "Pasó la factura anterior " : "Registró el comprobante ") + f.numeroTexto() + " de " +
+                   cliente->nombre,
+               "Total " + formatoLempiras(f.total) + ", pagado " + formatoLempiras(f.pagado) +
+                   (f.saldo > 0 ? ", queda debiendo " + formatoLempiras(f.saldo) : "") + ". " + cafe +
+                   (f.fecha != Fecha::hoy() ? ". Fecha " + f.fecha.texto() : ""));
+    }
     tx.confirmar();
     return f.id;
 }
@@ -603,6 +688,9 @@ long Repositorio::registrarDeposito(Deposito& d) {
         .ejecutar();
     d.id = ultimoId();
     d.usuario = usuario_;
+    anotar("Depósito", "Recibió el depósito " + d.numeroTexto() + " de " + cliente->nombre,
+           std::string(nombreTipoCafe(d.tipoCafe)) + " " + formatoDecimal(d.libras, 2) + " lb, " + std::to_string(d.sacos) +
+               " sacos" + (d.observaciones.empty() ? "" : ". " + d.observaciones));
     tx.confirmar();
     return d.id;
 }
@@ -695,6 +783,9 @@ long Repositorio::liquidarDeposito(long depositoId, const Fecha& fecha, double l
         .pEntero(f.id)
         .pDecimal(libras)
         .ejecutar();
+    anotar("Depósito", "Compró café del depósito " + d->numeroTexto() + " (comprobante " + f.numeroTexto() + ")",
+           formatoDecimal(libras, 2) + " lb a L " + formatoDecimal(precioLibra, 2) + "/lb. Total " + formatoLempiras(f.total) +
+               ", pagado " + formatoLempiras(f.pagado));
     tx.confirmar();
     return f.id;
 }
@@ -712,6 +803,7 @@ void Repositorio::anularDeposito(long id, const std::string& motivo, const Fecha
         .pTexto(limitarTexto(motivo))
         .pEntero(id)
         .ejecutar();
+    anotar("Depósito", "Anuló el depósito " + d->numeroTexto() + " de " + d->clienteNombre, "Motivo: " + recortar(motivo));
 }
 
 std::vector<FilaCompra> Repositorio::detalleCompras(const Fecha& desde, const Fecha& hasta) {
@@ -768,6 +860,8 @@ void Repositorio::anularFactura(long id, const std::string& motivo, const Fecha&
         insertarMovimiento(f->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION",
                            "Anulación del comprobante " + f->numeroTexto() + " (devolución del pago)", ref,
                            f->pagado);
+    anotar("Compra", "Anuló el comprobante " + f->numeroTexto() + " de " + f->clienteNombre,
+           "Motivo: " + recortar(motivo) + ". Total " + formatoLempiras(f->total));
     tx.confirmar();
 }
 
@@ -837,6 +931,10 @@ long Repositorio::registrarVenta(Venta& v) {
     if (v.recibido > 0)
         insertarMovimiento(categoriaDe(v.tipoCafe), v.fecha, TipoMovimiento::Ingreso, "VENTA", "Venta de café a " + cliente->nombre,
                            "Venta #" + std::to_string(v.numero), v.recibido);
+    anotar("Venta", "Registró la venta #" + std::to_string(v.numero) + " a " + cliente->nombre,
+           std::string(nombreTipoCafe(v.tipoCafe)) + " " + formatoDecimal(v.libras, 2) + " lb a L " +
+               formatoDecimal(v.precioLibra, 2) + "/lb. Total " + formatoLempiras(v.total) + ", recibido " +
+               formatoLempiras(v.recibido));
     tx.confirmar();
     return v.id;
 }
@@ -874,6 +972,8 @@ void Repositorio::anularVenta(long id, const std::string& motivo, const Fecha& h
         insertarMovimiento(categoriaDe(v.tipoCafe), hoy, TipoMovimiento::Egreso, "ANULACION",
                            "Anulación de la venta #" + std::to_string(v.numero) + " (devolución del cobro)",
                            "Venta #" + std::to_string(v.numero), v.recibido);
+    anotar("Venta", "Anuló la venta #" + std::to_string(v.numero) + " a " + v.clienteNombre,
+           "Motivo: " + recortar(motivo) + ". Total " + formatoLempiras(v.total));
     tx.confirmar();
 }
 
@@ -930,6 +1030,8 @@ long Repositorio::registrarDeuda(Deuda& d, bool afectaCaja) {
             insertarMovimiento(d.categoria, d.fecha, TipoMovimiento::Ingreso, "PRESTAMO",
                                "Dinero recibido de " + cliente->nombre + ": " + d.concepto, ref, d.monto);
     }
+    anotar("Deuda", "Registró una deuda de " + cliente->nombre + " (" + tipoDeudaTexto(d.tipo) + ")",
+           formatoLempiras(d.monto) + ": " + d.concepto + (afectaCaja ? ". Movió dinero de la caja." : ""));
     tx.confirmar();
     return d.id;
 }
@@ -1020,6 +1122,9 @@ long Repositorio::registrarAbono(long deudaId, const Fecha& fecha, Centavos mont
     else
         insertarMovimiento(d->categoria, fecha, TipoMovimiento::Egreso, "ABONO", "Pago a " + d->clienteNombre + " (deuda del beneficio)",
                            ref, monto);
+    anotar("Deuda",
+           std::string(d->tipo == TipoDeuda::PorCobrar ? "Recibió un abono de " : "Pagó un abono a ") + d->clienteNombre,
+           formatoLempiras(monto) + ". Saldo anterior " + formatoLempiras(d->saldo) + (recortar(nota).empty() ? "" : ". " + recortar(nota)));
     tx.confirmar();
     return abonoId;
 }
@@ -1066,6 +1171,7 @@ void Repositorio::anularAbono(long abonoId, const Fecha& hoy) {
     else
         insertarMovimiento(d->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION", "Anulación de pago a " + d->clienteNombre, ref,
                            monto);
+    anotar("Deuda", "Anuló un abono de " + formatoLempiras(monto) + " (" + d->clienteNombre + ")");
     tx.confirmar();
 }
 
@@ -1093,6 +1199,7 @@ void Repositorio::anularDeuda(long deudaId, const Fecha& hoy) {
             insertarMovimiento(d->categoria, hoy, TipoMovimiento::Egreso, "ANULACION",
                                "Anulación de dinero recibido de " + d->clienteNombre + " (devolución)", ref, d->monto);
     }
+    anotar("Deuda", "Anuló la deuda de " + d->clienteNombre, formatoLempiras(d->monto) + ": " + d->concepto);
     tx.confirmar();
 }
 
@@ -1245,6 +1352,9 @@ void Repositorio::registrarApertura(const Fecha& f, Centavos monto) {
         .pDinero(anterior)
         .pTexto(usuario_)
         .ejecutar();
+    anotar("Caja", "Abrió la caja del " + f.texto() + " con " + formatoLempiras(monto),
+           monto == anterior ? "Coincide con lo que quedó." : "Quedaron " + formatoLempiras(anterior) + " (diferencia " +
+                                                                 formatoLempiras(monto - anterior) + ").");
     tx.confirmar();
 }
 
@@ -1317,6 +1427,10 @@ void Repositorio::cerrarCaja(const Fecha& f, Centavos efectivoContado, const std
         .pTexto(limitarTexto(notas))
         .pTexto(usuario_)
         .ejecutar();
+    anotar("Caja", "Cerró la caja del " + f.texto(),
+           "Contado " + formatoLempiras(efectivoContado) + ", esperado " + formatoLempiras(r.esperado) +
+               (efectivoContado == r.esperado ? "" : ", diferencia " + formatoLempiras(efectivoContado - r.esperado)) +
+               (recortar(notas).empty() ? "" : ". " + recortar(notas)));
 }
 
 void Repositorio::reabrirCaja(const Fecha& f) {
@@ -1325,6 +1439,7 @@ void Repositorio::reabrirCaja(const Fecha& f) {
     if (ultimo && *ultimo != f)
         throw ErrorNegocio("Solo se puede reabrir el último cierre de caja (" + ultimo->texto() + ").");
     c_.preparar("DELETE FROM CierresCaja WHERE Fecha = ?").pFecha(f).ejecutar();
+    anotar("Caja", "Reabrió la caja del " + f.texto());
 }
 
 long Repositorio::registrarMovimientoManual(const Fecha& f, TipoMovimiento tipo, Centavos monto,
@@ -1334,20 +1449,26 @@ long Repositorio::registrarMovimientoManual(const Fecha& f, TipoMovimiento tipo,
     if (f > Fecha::hoy()) throw ErrorNegocio("El movimiento no puede tener fecha futura.");
     if (recortar(concepto).empty()) throw ErrorNegocio("Escriba el concepto del movimiento.");
     exigirCajaAbierta(f, "registrar el movimiento");
-    return insertarMovimiento(0, f, tipo, "MANUAL", recortar(concepto), "", monto);
+    const long id = insertarMovimiento(0, f, tipo, "MANUAL", recortar(concepto), "", monto);
+    anotar("Caja", std::string(tipo == TipoMovimiento::Ingreso ? "Metió " : "Sacó ") + formatoLempiras(monto) + " de la caja",
+           recortar(concepto));
+    return id;
 }
 
 void Repositorio::eliminarMovimientoManual(long id) {
-    auto s = c_.preparar("SELECT Fecha, Origen FROM MovimientosCaja WHERE Id = ?");
+    auto s = c_.preparar("SELECT Fecha, Origen, Concepto, Monto FROM MovimientosCaja WHERE Id = ?");
     s.pEntero(id).ejecutar();
     if (!s.siguiente()) throw ErrorNegocio("El movimiento no existe.");
     const Fecha f = s.fecha(1).value_or(Fecha());
+    const std::string concepto = s.texto(3);
+    const Centavos monto = s.dinero(4);
     if (s.texto(2) != "MANUAL")
         throw ErrorNegocio(
             "Solo se pueden eliminar movimientos manuales. Los demás se corrigen anulando el comprobante, la venta, "
             "el abono o la deuda que los generó.");
     exigirCajaAbierta(f, "eliminar el movimiento");
     c_.preparar("DELETE FROM MovimientosCaja WHERE Id = ?").pEntero(id).ejecutar();
+    anotar("Caja", "Borró un movimiento de caja de " + formatoLempiras(monto), concepto + " (" + f.texto() + ")");
 }
 
 std::optional<Fecha> Repositorio::diaSinCerrar(const Fecha& hoy) {
@@ -1484,6 +1605,7 @@ long Repositorio::crearUsuario(Usuario& u, const std::string& contrasena, const 
         .pFecha(Fecha::hoy())
         .ejecutar();
     u.id = ultimoId();
+    anotar("Usuarios", "Creó el usuario " + u.usuario, std::string(nombreRol(u.rol)) + (u.nombre.empty() ? "" : ", " + u.nombre));
     return u.id;
 }
 
@@ -1505,6 +1627,8 @@ void Repositorio::guardarUsuario(const Usuario& u) {
         .pEntero(u.activo ? 1 : 0)
         .pEntero(u.id)
         .ejecutar();
+    anotar("Usuarios", "Modificó el usuario " + actual->usuario,
+           std::string(nombreRol(u.rol == ROL_ADMINISTRADOR ? ROL_ADMINISTRADOR : ROL_OPERADOR)) + (u.activo ? ", activo" : ", desactivado"));
 }
 
 void Repositorio::cambiarContrasena(long id, const std::string& nueva, const std::vector<uint8_t>& sal,
@@ -1518,6 +1642,7 @@ void Repositorio::cambiarContrasena(long id, const std::string& nueva, const std
         .pEntero(debeCambiar ? 1 : 0)
         .pEntero(id)
         .ejecutar();
+    anotar("Usuarios", u->usuario == usuario_ ? "Cambió su contraseña" : "Cambió la contraseña de " + u->usuario);
 }
 
 void Repositorio::guardarCodigoRecuperacion(const std::string& codigo, const std::vector<uint8_t>& sal) {

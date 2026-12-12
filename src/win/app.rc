@@ -253,6 +253,24 @@ BEGIN
     CONTROL         "", IDC_D_LISTA, "SysListView32", LISTA, 6, 60, 548, 232
 END
 
+// =====================================================================  Bitácora
+IDD_PAG_BITACORA DIALOGEX 0, 0, 560, 298
+STYLE ESTILO_PAGINA
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    COMBOBOX        IDC_B_PERIODO, 6, 6, 96, 120, COMBO
+    COMBOBOX        IDC_B_USUARIO, 106, 6, 104, 120, COMBO
+    COMBOBOX        IDC_B_TIPO, 214, 6, 108, 160, COMBO
+    CONTROL         "", IDC_B_DESDE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 328, 6, 66, 16
+    CTEXT           "a", IDC_B_A, 394, 9, 10, 8
+    CONTROL         "", IDC_B_HASTA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 404, 6, 66, 16
+    EDITTEXT        IDC_B_FILTRO, 6, 27, 254, 17, ES_AUTOHSCROLL
+    LTEXT           "", IDC_B_RESUMEN, 268, 31, 286, 9
+    CONTROL         "", IDC_B_LISTA, "SysListView32", LISTA, 6, 50, 548, 184
+    LTEXT           "Detalle", IDC_B_DETALLE_LBL, 8, 240, 200, 9
+    LTEXT           "", IDC_B_DETALLE, 8, 251, 546, 41, SS_NOPREFIX
+END
+
 // =====================================================================  Caja
 IDD_PAG_CAJA DIALOGEX 0, 0, 560, 298
 STYLE ESTILO_PAGINA

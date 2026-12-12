@@ -117,6 +117,11 @@ const std::vector<Tabla>& tablas() {
          "SaldoEsperado CURRENCY NOT NULL, EfectivoContado CURRENCY NOT NULL, "
          "Diferencia CURRENCY NOT NULL, Notas TEXT(255))",
          {}},
+        // Versión 7: bitácora del uso diario (quién hizo qué y cuándo, incluso lo que se imprimió).
+        {"Bitacora",
+         "CREATE TABLE Bitacora (Id %PK%, Fecha DATETIME NOT NULL, Hora TEXT(8) NOT NULL, Usuario TEXT(50), "
+         "Equipo TEXT(60), Tipo TEXT(30) NOT NULL, Accion TEXT(255) NOT NULL, Detalle TEXT(255))",
+         {"CREATE INDEX IX_Bitacora_Fecha ON Bitacora (Fecha)"}},
     };
     return t;
 }

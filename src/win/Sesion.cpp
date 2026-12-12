@@ -7,6 +7,7 @@
 #include "core/Texto.h"
 #include "win/App.h"
 #include "win/Dialogos.h"
+#include "win/Nube.h"
 #include "win/Tema.h"
 #include "win/resource.h"
 
@@ -380,6 +381,8 @@ protected:
         }
         if (!r) {
             ++intentos_;
+            if (!Nube::instancia().soloConsulta())
+                repo().anotarComo(u, "Acceso", "Intento de ingreso con contraseña incorrecta", "Computadora " + nombreEquipo());
             ponerTexto(h_, IDC_L_INFO, "Usuario o contraseña incorrectos.");
             ponerTexto(h_, IDC_L_CLAVE, "");
             enfocar(h_, IDC_L_CLAVE);
@@ -423,6 +426,7 @@ private:
         intentar(h_, [&] { repo().guardarUsuario(*admin); });
         DlgCambiarClave d(*admin, false, false);
         if (d.mostrar(h_, IDD_CAMBIAR_CLAVE) != IDOK) return;
+        repo().anotarComo(admin->usuario, "Acceso", "Recuperó el acceso con el código de recuperación");
         mostrarInfo(h_, "Contraseña cambiada. Ahora se generará un código de recuperación nuevo (el anterior ya no sirve).");
         crearYMostrarCodigoRecuperacion(h_);
         ponerTexto(h_, IDC_L_USUARIO, admin->usuario);

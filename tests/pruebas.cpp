@@ -1,3 +1,4 @@
+#include <algorithm>
 // Pruebas automáticas del núcleo (cálculos) y del repositorio (base de datos).
 // En Linux usan SQLite por ODBC; en Windows usan un archivo de Access temporal,
 // así que también sirven para comprobar que el controlador de Access funciona.
@@ -1259,6 +1260,45 @@ static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
     CHECK_EQ(repo.deudaPorId(dLarga.id)->concepto.size(), static_cast<size_t>(255));
     CHECK_EQ(limitarTexto("  José Peña  ", 4), std::string("José"));
     CHECK_EQ(limitarTexto("ñññ", 2), std::string("ññ"));
+
+    // Bitácora: cada operación del día quedó anotada, con quién la hizo, en orden del más reciente.
+    repo.usarEquipo("CAJA-1");
+    repo.usarUsuario("cajera");
+    repo.anotar("Impresión", "Imprimió el comprobante U-000001", "Impresora: Epson L3250, 1 copia");
+    const auto todo = repo.bitacora(hoy, hoy);
+    CHECK(todo.size() >= 10);
+    CHECK_EQ(todo.front().tipo, std::string("Impresión"));
+    CHECK_EQ(todo.front().usuario, std::string("cajera"));
+    CHECK_EQ(todo.front().equipo, std::string("CAJA-1"));
+    auto hay = [&](const std::string& tipo, const std::string& inicio) {
+        for (const auto& e : todo)
+            if (e.tipo == tipo && e.accion.rfind(inicio, 0) == 0) return true;
+        return false;
+    };
+    CHECK(hay("Caja", "Abrió la caja"));
+    CHECK(hay("Precios", "Guardó los precios"));
+    CHECK(hay("Compra", "Registró el comprobante"));
+    CHECK(hay("Venta", "Registró la venta"));
+    CHECK(hay("Deuda", "Registró una deuda"));
+    // Filtros por usuario y por tipo.
+    const auto deCajera = repo.bitacora(hoy, hoy, "cajera");
+    CHECK_EQ(deCajera.size(), static_cast<size_t>(1));
+    for (const auto& e : repo.bitacora(hoy, hoy, "", "Caja")) CHECK_EQ(e.tipo, std::string("Caja"));
+    const auto quienes = repo.usuariosEnBitacora();
+    CHECK(std::find(quienes.begin(), quienes.end(), "admin") != quienes.end());
+    // Una operación rechazada no se anota.
+    const size_t antes = repo.bitacora(hoy, hoy).size();
+    CHECK_ERROR_NEGOCIO(repo.registrarMovimientoManual(hoy, TipoMovimiento::Egreso, 0, "nada"));
+    CHECK_EQ(repo.bitacora(hoy, hoy).size(), antes);
+    // Textos largos se recortan sin fallar.
+    repo.anotar("Impresión", std::string(400, 'a'), std::string(400, 'b'));
+    CHECK_EQ(repo.bitacora(hoy, hoy).front().accion.size(), static_cast<size_t>(255));
+    // Sin poder escribir (SOLO CONSULTA), anotar no falla.
+    con.soloLectura = true;
+    repo.anotar("Impresión", "no se guarda");
+    con.soloLectura = false;
+    CHECK(repo.bitacora(hoy, hoy).front().accion != "no se guarda");
+    repo.usarUsuario("admin");
 }
 
 static int ejecutarPruebasBD() {

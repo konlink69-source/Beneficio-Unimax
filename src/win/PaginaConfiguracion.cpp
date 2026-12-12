@@ -159,24 +159,37 @@ private:
         const int marca = static_cast<int>(comboDato(h_, IDC_G_MARCA, MARCA_DIAGONAL));
         const std::string horaAnterior = r.config("HoraAviso", "07:30");
         intentar(h_, [&] {
-            r.setConfig("EmpresaNombre", recortar(texto(h_, IDC_G_EMPRESA)));
-            r.setConfig("EmpresaRTN", recortar(texto(h_, IDC_G_RTN)));
-            r.setConfig("EmpresaDireccion", recortar(texto(h_, IDC_G_DIRECCION)));
-            r.setConfig("EmpresaTelefono", recortar(texto(h_, IDC_G_TELEFONO)));
-            r.setConfig("SaldoAperturaCaja", formatoMonto(*apertura));
-            r.setConfig("NumeroInicialFacturaUva", std::to_string(static_cast<long>(*numFac)));
-            r.setConfig("NumeroInicialFacturaPergamino", std::to_string(static_cast<long>(*numFacP)));
-            r.setConfig("NumeroInicialVenta", std::to_string(static_cast<long>(*numVen)));
-            r.setConfig("GuardarPdf", IsDlgButtonChecked(h_, IDC_G_PDF) == BST_CHECKED ? "1" : "0");
-            r.setConfig("DiasAnticipacion", std::to_string(static_cast<long>(*dias)));
-            r.setConfig("RecordatorioAlAbrir", IsDlgButtonChecked(h_, IDC_G_ALABRIR) == BST_CHECKED ? "1" : "0");
-            r.setConfig("HoraAviso", hora);
+            // Solo se guarda (y se anota en la bitácora) lo que cambió.
+            std::string cambios;
+            auto poner = [&](const char* clave, const char* nombre, const std::string& valor) {
+                if (r.config(clave) == valor) return;
+                r.setConfig(clave, valor);
+                const std::string c = clave;
+                std::string mostrado = valor.empty() ? "(vacío)" : valor;
+                if (c == "GuardarPdf" || c == "RecordatorioAlAbrir" || c == "GuardarPdfComprobante")
+                    mostrado = valor == "1" ? "sí" : "no";
+                if (c == "MarcaAgua") mostrado = nombreMarcaAgua(marca);
+                cambios += (cambios.empty() ? "" : ", ") + std::string(nombre) + ": " + mostrado;
+            };
+            poner("EmpresaNombre", "nombre de la empresa", recortar(texto(h_, IDC_G_EMPRESA)));
+            poner("EmpresaRTN", "RTN", recortar(texto(h_, IDC_G_RTN)));
+            poner("EmpresaDireccion", "dirección", recortar(texto(h_, IDC_G_DIRECCION)));
+            poner("EmpresaTelefono", "teléfono", recortar(texto(h_, IDC_G_TELEFONO)));
+            poner("SaldoAperturaCaja", "saldo de apertura", formatoMonto(*apertura));
+            poner("NumeroInicialFacturaUva", "número inicial de uva", std::to_string(static_cast<long>(*numFac)));
+            poner("NumeroInicialFacturaPergamino", "número inicial de pergamino", std::to_string(static_cast<long>(*numFacP)));
+            poner("NumeroInicialVenta", "número inicial de ventas", std::to_string(static_cast<long>(*numVen)));
+            poner("GuardarPdf", "guardar reportes en PDF", IsDlgButtonChecked(h_, IDC_G_PDF) == BST_CHECKED ? "1" : "0");
+            poner("DiasAnticipacion", "días de aviso", std::to_string(static_cast<long>(*dias)));
+            poner("RecordatorioAlAbrir", "recordatorio al abrir", IsDlgButtonChecked(h_, IDC_G_ALABRIR) == BST_CHECKED ? "1" : "0");
+            poner("HoraAviso", "hora del aviso", hora);
             App::instancia().setConfigEquipo("Impresora", U(impresoraElegida()));
-            r.setConfig("CopiasComprobante", std::to_string(static_cast<long>(*copias)));
-            r.setConfig("GuardarPdfComprobante", IsDlgButtonChecked(h_, IDC_G_PDF_COMP) == BST_CHECKED ? "1" : "0");
-            r.setConfig("MarcaAgua", std::to_string(marca));
-            r.setConfig("MinimoCaja", formatoMonto(*minimo));
-            r.setConfig("PesoSaco", formatoDecimal(*pesoSaco, 2));
+            poner("CopiasComprobante", "copias del comprobante", std::to_string(static_cast<long>(*copias)));
+            poner("GuardarPdfComprobante", "PDF del comprobante", IsDlgButtonChecked(h_, IDC_G_PDF_COMP) == BST_CHECKED ? "1" : "0");
+            poner("MarcaAgua", "marca de agua", std::to_string(marca));
+            poner("MinimoCaja", "mínimo de caja", formatoMonto(*minimo));
+            poner("PesoSaco", "tara del saco", formatoDecimal(*pesoSaco, 2));
+            if (!cambios.empty()) r.anotar("Ajustes", "Cambió la configuración", cambios);
             if (marca != marcaAnterior) App::instancia().refrescarMarcaAgua();
             if (hora != horaAnterior && avisoWindowsActivo()) {
                 std::string error;

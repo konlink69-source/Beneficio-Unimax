@@ -38,6 +38,21 @@ public:
     // Usuario que queda registrado en cada operación (el que inició sesión).
     void usarUsuario(const std::string& usuario) { usuario_ = usuario; }
     const std::string& usuarioActual() const { return usuario_; }
+    // Computadora que queda registrada en la bitácora.
+    void usarEquipo(const std::string& equipo) { equipo_ = equipo; }
+
+    // ------------------------------------------------ Bitácora
+    // Anota una acción. Nunca falla: si no se puede escribir (por ejemplo, en SOLO CONSULTA), no pasa nada.
+    void anotar(const std::string& tipo, const std::string& accion, const std::string& detalle = std::string());
+    // Igual, pero a nombre de otro usuario (por ejemplo, un intento de ingreso fallido).
+    void anotarComo(const std::string& usuario, const std::string& tipo, const std::string& accion,
+                    const std::string& detalle = std::string());
+    // Más recientes primero. usuario/tipo vacíos = todos.
+    std::vector<EntradaBitacora> bitacora(const Fecha& desde, const Fecha& hasta, const std::string& usuario = std::string(),
+                                          const std::string& tipo = std::string());
+    // Usuarios que aparecen en la bitácora (para el filtro).
+    std::vector<std::string> usuariosEnBitacora();
+
     // Para las pruebas: menos iteraciones del cifrado de contraseñas.
     void usarIteracionesHash(uint32_t n) { iteraciones_ = n; }
 
@@ -158,6 +173,7 @@ private:
     db::Conexion& c_;
     db::Dialecto d_;
     std::string usuario_;
+    std::string equipo_;
     uint32_t iteraciones_ = ITERACIONES_HASH;
 };
 

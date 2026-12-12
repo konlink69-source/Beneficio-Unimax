@@ -296,6 +296,18 @@ struct Recordatorio {
 enum RolUsuario { ROL_ADMINISTRADOR = 1, ROL_OPERADOR = 2 };
 const char* nombreRol(int rol);
 
+// Una línea de la bitácora: quién hizo qué, cuándo y en qué computadora.
+struct EntradaBitacora {
+    long id = 0;
+    Fecha fecha;
+    std::string hora;     // HH:MM:SS
+    std::string usuario;  // usuario con que se ingresó ("" = el programa)
+    std::string equipo;   // nombre de la computadora
+    std::string tipo;     // Compra, Venta, Caja, Impresión...
+    std::string accion;   // frase corta: "Registró el comprobante U-000012"
+    std::string detalle;  // datos para quien quiera ver más
+};
+
 struct Usuario {
     long id = 0;
     std::string usuario;  // nombre para ingresar (sin espacios)

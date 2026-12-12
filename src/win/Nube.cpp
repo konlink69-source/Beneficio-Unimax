@@ -1108,6 +1108,8 @@ bool Nube::restaurar(HWND padre, const std::string& idRespaldo, std::string& err
         ocupado_ = false;
         return false;
     }
+    repo().anotar("Datos", "Restauró un respaldo de Google Drive",
+                  "Los datos anteriores se guardaron como respaldo \"antes de restaurar\".");
     // El respaldo restaurado pasa a ser la versión actual en Drive.
     marcarCambio();
     const unsigned long cambiosAntes = cambios_.load();

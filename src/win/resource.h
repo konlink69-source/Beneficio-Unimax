@@ -41,6 +41,7 @@
 #define IDD_APERTURA 238
 #define IDD_PAG_DEPOSITOS 239
 #define IDD_LIQUIDAR 240
+#define IDD_PAG_BITACORA 241
 
 // ---------------------------------------------------------------- Menú
 #define IDM_RESPALDAR 40001
@@ -444,6 +445,19 @@
 #define IDC_LQ_VENCE 4110
 #define IDC_LQ_OBS 4111
 #define IDC_LQ_CAJA 4112
+
+// Bitácora
+#define IDC_B_PERIODO 4201
+#define IDC_B_DESDE 4202
+#define IDC_B_A 4203
+#define IDC_B_HASTA 4204
+#define IDC_B_USUARIO 4205
+#define IDC_B_TIPO 4206
+#define IDC_B_FILTRO 4207
+#define IDC_B_RESUMEN 4208
+#define IDC_B_LISTA 4209
+#define IDC_B_DETALLE_LBL 4210
+#define IDC_B_DETALLE 4211
 
 // Control de pestañas de la ventana principal.
 #define IDC_PESTANAS 3000

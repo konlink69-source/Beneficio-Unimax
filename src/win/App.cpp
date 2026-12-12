@@ -176,6 +176,7 @@ void App::abrirBaseDatos() {
     db::crearEsquema(conexion_, db::Dialecto::Access);
     repo_ = std::make_unique<Repositorio>(conexion_, db::Dialecto::Access);
     repo_->asegurarUsuarioMaestro(bytesAleatorios(16));
+    repo_->usarEquipo(nombreEquipo());
     if (usuario_.id) repo_->usarUsuario(usuario_.usuario);
     // Cada cambio se anota para subirlo a Google Drive.
     conexion_.alModificar = [] { Nube::instancia().marcarCambio(); };
@@ -193,6 +194,7 @@ void App::aplicarSoloConsulta() {
 void App::establecerUsuario(const Usuario& u) {
     usuario_ = u;
     if (repo_) repo_->usarUsuario(u.usuario);
+    if (repo_ && !Nube::instancia().soloConsulta()) repo_->anotar("Acceso", "Ingresó al programa", "Computadora " + nombreEquipo());
     // En SOLO CONSULTA se bloquean los cambios después de ingresar.
     aplicarSoloConsulta();
 }
@@ -417,6 +419,7 @@ void App::respaldar(HWND padre) {
     } catch (const std::exception& e) {
         mostrarError(padre, std::string("No se pudo volver a abrir la base de datos: ") + e.what());
     }
+    if (ok && repo_) repo_->anotar("Datos", "Guardó un respaldo de los datos", U(destino));
     if (ok)
         mostrarInfo(padre, "Respaldo guardado en:\n" + U(destino) +
                                "\n\nGuarde una copia en una memoria USB o en la nube regularmente.");

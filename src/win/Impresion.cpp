@@ -13,6 +13,7 @@
 #include "core/Documentos.h"
 #include "core/Texto.h"
 #include "win/App.h"
+#include "win/Nube.h"
 #include "win/Tema.h"
 #include "win/Excel.h"
 #include "win/resource.h"
@@ -196,6 +197,11 @@ bool imprimirLienzo(const Lienzo& l, const std::wstring& impresora, int copias, 
     }
     if (ok) {
         EndDoc(dc);
+        // Bitácora: qué se imprimió y dónde (las copias en PDF que se guardan solas no se anotan).
+        if (archivoSalida.empty() && !Nube::instancia().soloConsulta())
+            repo().anotar("Impresión", "Imprimió: " + U(documento),
+                          "Impresora " + U(impresora) + ", " + std::to_string(std::max(1, copias)) +
+                              (std::max(1, copias) == 1 ? " copia" : " copias"));
     } else {
         AbortDoc(dc);
         error = "La impresora \"" + U(impresora) + "\" no aceptó el documento.";
