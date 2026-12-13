@@ -46,15 +46,18 @@ Documento docComprobanteCompra(const Empresa& e, const Factura& f, const Cliente
     d.celdas.push_back({"DNI", T(c.dni)});
     d.celdas.push_back({"TELEFONO", T(c.telefono)});
     double libras = 0;
+    double pagadas = 0;
     double tara = 0;
     int sacos = 0;
     TablaDocumento t;
     t.nombre = "DETALLE";
-    t.formatos = {FMT_TEXTO, FMT_PESO, FMT_PESO, FMT_ENTERO, FMT_PRECIO, FMT_LEMPIRAS};
+    t.formatos = {FMT_TEXTO, FMT_PESO, FMT_TEXTO, FMT_PESO, FMT_PRECIO, FMT_LEMPIRAS};
     for (const auto& l : f.lineas) {
-        t.filas.push_back({T(nombreTipoCafe(l.tipoCafe)), N(l.libras), N(l.quintales()),
-                           l.sacos > 0 ? N(l.sacos) : Valor(), N(l.precioLibra), L(l.subtotal)});
+        t.filas.push_back({T(nombreTipoCafe(l.tipoCafe)), N(l.libras),
+                           T(l.descuento > 0 ? formatoPorcentaje(l.descuento) : std::string("—")),
+                           N(l.librasPagadas()), N(l.precioLibra), L(l.subtotal)});
         libras += l.libras;
+        pagadas += l.librasPagadas();
         tara += l.tara;
         sacos += l.sacos;
     }
@@ -63,7 +66,7 @@ Documento docComprobanteCompra(const Empresa& e, const Factura& f, const Cliente
     d.celdas.push_back({"TOTAL_TARA", N(tara)});
     d.celdas.push_back({"TOTAL_SACOS", N(sacos)});
     d.celdas.push_back({"TOTAL_LIBRAS", N(libras)});
-    d.celdas.push_back({"TOTAL_QUINTALES", N(aQuintales(libras))});
+    d.celdas.push_back({"TOTAL_PAGAR", N(redondear(pagadas, 2))});
     d.celdas.push_back({"TOTAL", L(f.total)});
     d.celdas.push_back({"PAGADO", L(f.pagado)});
     d.celdas.push_back({"SALDO", L(f.saldo)});
@@ -257,7 +260,9 @@ Documento docReporteCompras(const Empresa& e, const Fecha& desde, const Fecha& h
         }
         totalLibras += fc.linea.libras;
         det.filas.push_back({N(static_cast<double>(fc.numero)), F(fc.fecha), T(fc.clienteNombre), T(fc.clienteDni),
-                             T(nombreTipoCafe(t)), N(fc.linea.libras), N(fc.linea.quintales()),
+                             T(std::string(nombreTipoCafe(t)) +
+                               (fc.linea.descuento > 0 ? " (-" + formatoPorcentaje(fc.linea.descuento) + ")" : std::string())),
+                             N(fc.linea.libras), N(fc.linea.quintales()),
                              fc.linea.sacos > 0 ? N(fc.linea.sacos) : Valor(), N(fc.linea.precioLibra),
                              L(fc.linea.subtotal)});
     }

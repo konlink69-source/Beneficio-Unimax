@@ -848,6 +848,63 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
         mala2.lineas[0].tara = -1;
         CHECK_ERROR_NEGOCIO(repo.registrarFactura(mala2));
     }
+    {
+        // Descuento del pergamino: además de la tara se descuenta un % del peso según el tipo.
+        CHECK_EQ(repo.descuentoPredeterminado(CAFE_SECO), 45.0);
+        CHECK_EQ(repo.descuentoPredeterminado(CAFE_HUMEDO), 52.0);
+        CHECK_EQ(repo.descuentoPredeterminado(CAFE_UVA), 0.0);
+        Factura fd;
+        fd.clienteId = juan.id;
+        fd.fecha = hoy;
+        // Seco: 500 lb en báscula, 5 sacos (5 lb de tara) -> neto 495 lb; menos 45 % -> 272.25 lb x L 60.
+        LineaFactura seco{CAFE_SECO, 495, 0, 60, 0};
+        seco.sacos = 5;
+        seco.tara = 5;
+        seco.descuento = repo.descuentoPredeterminado(CAFE_SECO);
+        // Húmedo: 500 lb sin tara; menos 52 % -> 240 lb x L 30.
+        LineaFactura humedo{CAFE_HUMEDO, 500, 0, 30, 0};
+        humedo.descuento = repo.descuentoPredeterminado(CAFE_HUMEDO);
+        fd.lineas = {seco, humedo};
+        fd.pagado = 0;
+        repo.registrarFactura(fd);
+        const auto leida = repo.facturaPorId(fd.id);
+        CHECK_EQ(leida->lineas.size(), static_cast<size_t>(2));
+        CHECK_EQ(leida->lineas[0].bruto(), 500.0);
+        CHECK_EQ(leida->lineas[0].libras, 495.0);          // la tara se resta primero
+        CHECK_EQ(leida->lineas[0].descuento, 45.0);
+        CHECK_EQ(leida->lineas[0].librasPagadas(), 272.25);  // 495 - 45 %
+        CHECK_EQ(leida->lineas[0].librasDescontadas(), 222.75);
+        CHECK_EQ(leida->lineas[0].subtotal, 1633500LL);    // 272.25 x 60 = L 16,335.00
+        CHECK_EQ(leida->lineas[1].descuento, 52.0);
+        CHECK_EQ(leida->lineas[1].librasPagadas(), 240.0);   // 500 - 52 %
+        CHECK_EQ(leida->lineas[1].subtotal, 720000LL);     // 240 x 30 = L 7,200.00
+        CHECK_EQ(leida->total, 2353500LL);
+        // Al café uva nunca se le descuenta, aunque se escriba un %.
+        Factura fv;
+        fv.clienteId = juan.id;
+        fv.fecha = hoy;
+        LineaFactura uva{CAFE_UVA, 100, 0, 8, 0};
+        uva.descuento = 45;
+        fv.lineas = {uva};
+        recalcularFactura(fv);
+        CHECK_EQ(fv.lineas[0].descuento, 0.0);
+        CHECK_EQ(fv.lineas[0].subtotal, 80000LL);
+        // Descuento imposible: se rechaza.
+        Factura fm = fd;
+        fm.id = 0;
+        fm.lineas[0].descuento = 100;
+        CHECK_ERROR_NEGOCIO(repo.registrarFactura(fm));
+        fm.lineas[0].descuento = -1;
+        CHECK_ERROR_NEGOCIO(repo.registrarFactura(fm));
+        // Se cambia el % en Configuración: las facturas nuevas lo usan, las viejas no cambian.
+        repo.setConfig("DescuentoSeco", "40");
+        CHECK_EQ(repo.descuentoPredeterminado(CAFE_SECO), 40.0);
+        CHECK_EQ(repo.facturaPorId(fd.id)->lineas[0].subtotal, 1633500LL);
+        repo.setConfig("DescuentoSeco", "basura");
+        CHECK_EQ(repo.descuentoPredeterminado(CAFE_SECO), 45.0);  // valor raro -> el de fábrica
+        repo.setConfig("DescuentoSeco", "45");
+        repo.anularFactura(fd.id, "prueba de descuento", hoy);
+    }
     const auto diasCompra = resumirPorDia(repo.detalleCompras(hoy, hoy));
     CHECK_EQ(diasCompra.size(), static_cast<size_t>(1));
     CHECK_EQ(diasCompra[0].libras[CAFE_UVA], 200.0);
@@ -919,19 +976,22 @@ static void pruebasDepositos(db::Conexion& con, db::Dialecto dialecto) {
     CHECK_EQ(repo.depositos(true).size(), static_cast<size_t>(1));
 
     // Vender una parte: factura normal P- con el precio que se escriba, pago desde la caja.
-    const long f1 = repo.liquidarDeposito(idD, hoy, 1000, 60, 6000000, std::nullopt, "");
+    // Pergamino seco: se paga el peso menos el 45 % (1000 lb -> 550 lb x L 60 = L 33,000.00).
+    const long f1 = repo.liquidarDeposito(idD, hoy, 1000, 60, 3300000, std::nullopt, "");
     auto fac1 = repo.facturaPorId(f1);
     CHECK(fac1.has_value());
     CHECK_EQ(fac1->categoria, static_cast<int>(CATEGORIA_PERGAMINO));
     CHECK_EQ(fac1->lineas.size(), static_cast<size_t>(1));
     CHECK_EQ(fac1->lineas[0].tipoCafe, static_cast<int>(CAFE_SECO));
     CHECK_EQ(fac1->lineas[0].libras, 1000.0);
-    CHECK_EQ(fac1->total, 6000000LL);
+    CHECK_EQ(fac1->lineas[0].descuento, 45.0);
+    CHECK_EQ(fac1->lineas[0].librasPagadas(), 550.0);
+    CHECK_EQ(fac1->total, 3300000LL);
     CHECK_EQ(fac1->saldo, 0LL);
     CHECK(fac1->observaciones.find("D-000001") != std::string::npos);
     CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 1990.0);
     CHECK_EQ(repo.movimientos(hoy).size(), static_cast<size_t>(1));
-    CHECK_EQ(repo.movimientos(hoy)[0].monto, 6000000LL);
+    CHECK_EQ(repo.movimientos(hoy)[0].monto, 3300000LL);
     inv = repo.inventario(hoy);
     CHECK_EQ(inv.enDeposito[CAFE_SECO], 1990.0);
     CHECK_EQ(inv.existencia(CAFE_SECO), 1000.0);
@@ -944,9 +1004,11 @@ static void pruebasDepositos(db::Conexion& con, db::Dialecto dialecto) {
     CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 1990.0);  // los intentos fallidos no dejan rastro
 
     // Otra parte sin pagar en efectivo: queda como deuda del beneficio con el productor.
-    const long f2 = repo.liquidarDeposito(idD, hoy, 990, 62, 0, hoy.sumarDias(8), "a plazo");
-    CHECK_EQ(repo.facturaPorId(f2)->saldo, 6138000LL);
-    CHECK_EQ(repo.resumenDeudas(pedro.id).porPagar, 6138000LL);
+    // Con otro descuento escrito a mano (40 %): 990 lb -> 594 lb x L 62 = L 36,828.00.
+    const long f2 = repo.liquidarDeposito(idD, hoy, 990, 62, 0, hoy.sumarDias(8), "a plazo", 40.0);
+    CHECK_EQ(repo.facturaPorId(f2)->lineas[0].descuento, 40.0);
+    CHECK_EQ(repo.facturaPorId(f2)->saldo, 3682800LL);
+    CHECK_EQ(repo.resumenDeudas(pedro.id).porPagar, 3682800LL);
     CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 1000.0);
     CHECK_EQ(repo.liquidaciones(idD).size(), static_cast<size_t>(2));
     CHECK_ERROR_NEGOCIO(repo.anularDeposito(idD, "x", hoy));  // ya tiene ventas
@@ -1126,8 +1188,8 @@ static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
     dep.libras = 1000;
     repo.registrarDeposito(dep);
     CHECK(cuadra());
-    repo.liquidarDeposito(dep.id, hoy, 400, 62, 2480000, std::nullopt, "");
-    caja -= 2480000;
+    repo.liquidarDeposito(dep.id, hoy, 400, 62, 1364000, std::nullopt, "");  // 400 lb - 45 % = 220 lb x L 62
+    caja -= 1364000;
     CHECK(cuadra());
 
     // Venta a la exportadora: cobra una parte.
@@ -1613,8 +1675,8 @@ int main(int argc, char** argv) {
         if (argc > 3 && std::strcmp(argv[3], "uva") == 0) {
             f.lineas.push_back({CAFE_UVA, 1250, 180, 8.5, 0, 25, 25});
         } else {
-            f.lineas.push_back({CAFE_SECO, 125.5, 0, 46.0, 0, 3, 3});
-            f.lineas.push_back({CAFE_HUMEDO, 300, 40, 8.5, 0, 6, 6});
+            f.lineas.push_back({CAFE_SECO, 495, 0, 60.0, 0, 5, 5, 45});
+            f.lineas.push_back({CAFE_HUMEDO, 300, 40, 30.0, 0, 6, 6, 52});
         }
         f.pagado = 500000;
         f.vencimientoSaldo = Fecha(2026, 11, 30);

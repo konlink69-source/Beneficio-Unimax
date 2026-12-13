@@ -112,6 +112,7 @@
 #define IDC_F_SACOS 1039
 #define IDC_F_TARA 1040
 #define IDC_F_ANTERIOR 1041
+#define IDC_F_DESCUENTO 1042
 
 // ---------------------------------------------------------------- Historial
 #define IDC_H_DESDE 1101
@@ -284,6 +285,8 @@
 #define IDC_G_NUMFAC_P 1829
 #define IDC_G_NUBE 1830
 #define IDC_G_PESO_SACO 1831
+#define IDC_G_DESC_HUMEDO 1832
+#define IDC_G_DESC_SECO 1833
 
 // ---------------------------------------------------------------- Diálogos
 #define IDC_S_BUSCAR 2001
@@ -445,6 +448,8 @@
 #define IDC_LQ_VENCE 4110
 #define IDC_LQ_OBS 4111
 #define IDC_LQ_CAJA 4112
+#define IDC_LQ_DESCUENTO 4113
+#define IDC_LQ_DESC_INFO 4114
 
 // Bitácora
 #define IDC_B_PERIODO 4201

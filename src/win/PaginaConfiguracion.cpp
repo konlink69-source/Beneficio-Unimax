@@ -126,6 +126,8 @@ private:
         ponerTexto(h_, IDC_G_COPIAS, std::to_string(r.configEntero("CopiasComprobante", 1)));
         ponerTexto(h_, IDC_G_MINIMO, formatoMonto(App::instancia().minimoCaja()));
         ponerTexto(h_, IDC_G_PESO_SACO, r.config("PesoSaco", "1"));
+        ponerTexto(h_, IDC_G_DESC_HUMEDO, formatoDecimal(r.descuentoPredeterminado(CAFE_HUMEDO), 2));
+        ponerTexto(h_, IDC_G_DESC_SECO, formatoDecimal(r.descuentoPredeterminado(CAFE_SECO), 2));
         CheckDlgButton(h_, IDC_G_PDF_COMP, r.config("GuardarPdfComprobante", "1") == "1" ? BST_CHECKED : BST_UNCHECKED);
         comboSeleccionar(h_, IDC_G_MARCA, App::instancia().marcaAgua());
         ponerTexto(h_, IDC_G_RUTA, "Base de datos: " + U(App::instancia().rutas().baseDatos) +
@@ -153,6 +155,10 @@ private:
         const auto pesoSaco = parsearDecimal(texto(h_, IDC_G_PESO_SACO));
         if (!pesoSaco || *pesoSaco < 0 || *pesoSaco > 20)
             return mostrarAviso(h_, "La tara de un saco debe ser un número de libras entre 0 y 20.");
+        const auto descHumedo = parsearDecimal(texto(h_, IDC_G_DESC_HUMEDO));
+        const auto descSeco = parsearDecimal(texto(h_, IDC_G_DESC_SECO));
+        if (!descHumedo || *descHumedo < 0 || *descHumedo >= 100 || !descSeco || *descSeco < 0 || *descSeco >= 100)
+            return mostrarAviso(h_, "El descuento del pergamino debe ser un porcentaje de 0 a 99.99 (por ejemplo 52 o 45).");
         if (!autorizar(h_, "cambiar la configuración")) return;
         Repositorio& r = repo();
         const int marcaAnterior = App::instancia().marcaAgua();
@@ -189,6 +195,10 @@ private:
             poner("MarcaAgua", "marca de agua", std::to_string(marca));
             poner("MinimoCaja", "mínimo de caja", formatoMonto(*minimo));
             poner("PesoSaco", "tara del saco", formatoDecimal(*pesoSaco, 2));
+            if (formatoDecimal(*descHumedo, 2) != formatoDecimal(r.descuentoPredeterminado(CAFE_HUMEDO), 2))
+                poner("DescuentoHumedo", "descuento del pergamino húmedo (%)", formatoDecimal(*descHumedo, 2));
+            if (formatoDecimal(*descSeco, 2) != formatoDecimal(r.descuentoPredeterminado(CAFE_SECO), 2))
+                poner("DescuentoSeco", "descuento del pergamino seco (%)", formatoDecimal(*descSeco, 2));
             if (!cambios.empty()) r.anotar("Ajustes", "Cambió la configuración", cambios);
             if (marca != marcaAnterior) App::instancia().refrescarMarcaAgua();
             if (hora != horaAnterior && avisoWindowsActivo()) {

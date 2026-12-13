@@ -34,16 +34,18 @@ public:
         comboAgregar(h_, IDC_F_UNIDAD, "Quintales", static_cast<LPARAM>(Unidad::Quintales));
         comboSeleccionar(h_, IDC_F_UNIDAD, static_cast<LPARAM>(Unidad::Libras));
         lvConfigurar(h_, IDC_F_LINEAS,
-                     {{L"Tipo de café", 104},
-                      {L"Sacos", 40, true},
-                      {L"Peso bruto (lb)", 70, true},
-                      {L"Tara (lb)", 52, true},
-                      {L"Peso neto (lb)", 70, true},
-                      {L"Quintales", 54, true},
-                      {L"Precio por libra", 66, true},
-                      {L"Subtotal", 82, true}});
+                     {{L"Tipo de café", 98},
+                      {L"Sacos", 36, true},
+                      {L"Peso bruto (lb)", 64, true},
+                      {L"Tara (lb)", 46, true},
+                      {L"Peso neto (lb)", 64, true},
+                      {L"Desc.", 42, true},
+                      {L"Lb a pagar", 64, true},
+                      {L"Precio por libra", 60, true},
+                      {L"Subtotal", 74, true}});
         textoGuia(h_, IDC_F_SACOS, L"0");
         textoGuia(h_, IDC_F_TARA, L"0.00");
+        textoGuia(h_, IDC_F_DESCUENTO, L"0");
         ponerFuente(h_, IDC_F_TOTAL, fuenteGrande());
         ponerFuente(h_, IDC_F_NUMERO, fuenteNegrita());
         ponerFuente(h_, IDC_F_SUBTOTAL, fuenteNegrita());
@@ -66,6 +68,7 @@ public:
             case IDC_F_TIPO:
                 if (codigo == CBN_SELCHANGE) {
                     ponerPrecioSugerido();
+                    ponerDescuentoSugerido();
                     actualizarSubtotal();
                     actualizarNumero();
                 }
@@ -89,6 +92,9 @@ public:
                     if (!poniendoTara_) taraEditada_ = !vacio(h_, IDC_F_TARA);
                     actualizarSubtotal();
                 }
+                return true;
+            case IDC_F_DESCUENTO:
+                if (codigo == EN_CHANGE) actualizarSubtotal();
                 return true;
             case IDC_F_PAGADO:
                 if (codigo == EN_CHANGE && !actualizando_) {
@@ -134,7 +140,7 @@ public:
             cliente_.alPresionarEnter();
         } else if (foco == GetDlgItem(h_, IDC_F_CANTIDAD) ||
                    foco == GetDlgItem(h_, IDC_F_PRECIO) || foco == GetDlgItem(h_, IDC_F_SACOS) ||
-                   foco == GetDlgItem(h_, IDC_F_TARA)) {
+                   foco == GetDlgItem(h_, IDC_F_TARA) || foco == GetDlgItem(h_, IDC_F_DESCUENTO)) {
             agregarLinea(true);
         }
     }
@@ -180,6 +186,7 @@ private:
         ponerTexto(h_, IDC_F_SACOS, "");
         taraEditada_ = false;
         ponerTaraAutomatica();
+        ponerDescuentoSugerido();
         refrescarLineas();
         alMostrar();
         enfocar(h_, IDC_F_BUSCA);
@@ -216,6 +223,21 @@ private:
         ponerTexto(h_, IDC_F_PRECIO, precios_.tiene(t) ? formatoPrecio(precios_.precioLibra[t]) : std::string());
     }
 
+    // Descuento del peso según el tipo (Configuración). La uva no lleva: el campo se apaga.
+    void ponerDescuentoSugerido() {
+        const int t = tipoActual();
+        ponerTexto(h_, IDC_F_DESCUENTO, llevaDescuento(t) ? formatoDecimal(repo().descuentoPredeterminado(t), 2) : std::string());
+        habilitar(h_, IDC_F_DESCUENTO, llevaDescuento(t));
+    }
+
+    // Descuento escrito (vacío = 0). nullopt si no es válido.
+    std::optional<double> descuentoActual() const {
+        if (!llevaDescuento(tipoActual()) || vacio(h_, IDC_F_DESCUENTO)) return 0.0;
+        const auto d = leerDecimal(h_, IDC_F_DESCUENTO);
+        if (!d || *d < 0 || *d >= 100) return std::nullopt;
+        return d;
+    }
+
     double pesoSaco() const {
         const auto p = parsearDecimal(repo().config("PesoSaco", "1"));
         return (p && *p >= 0) ? *p : PESO_SACO_PREDETERMINADO;
@@ -238,16 +260,22 @@ private:
         const auto cantidad = leerDecimal(h_, IDC_F_CANTIDAD);
         const auto precio = leerDecimal(h_, IDC_F_PRECIO);
         const auto tara = taraActual();
+        const auto desc = descuentoActual();
         std::string sub, info;
         if (cantidad && *cantidad > 0) {
-            const double bruto = aLibras(*cantidad, unidadActual());
-            const double neto = bruto - (tara ? *tara : 0);
-            info = "Bruto " + formatoDecimal(bruto, 2) + " lb  -  tara " + formatoDecimal(tara ? *tara : 0, 2) +
-                   " lb  =  NETO " + formatoDecimal(neto, 2) + " lb (" + formatoDecimal(aQuintales(neto), 2) + " qq)";
-            if (precio && *precio > 0 && neto > 0) sub = formatoLempiras(calcularSubtotal(redondear(neto, 2), *precio));
-            colorTexto(IDC_F_PESO_INFO, neto > 0 ? tema::CAFE_CLARO : COLOR_ROJO);
+            LineaFactura l;
+            l.tara = tara ? *tara : 0;
+            l.libras = redondear(aLibras(*cantidad, unidadActual()) - l.tara, 2);
+            l.descuento = desc ? *desc : 0;
+            info = "Bruto " + formatoDecimal(l.bruto(), 2) + " lb - tara " + formatoDecimal(l.tara, 2) + " lb = neto " +
+                   formatoDecimal(l.libras, 2) + " lb";
+            if (l.descuento > 0)
+                info += " - " + formatoPorcentaje(l.descuento) + " = A PAGAR " + formatoDecimal(l.librasPagadas(), 2) + " lb";
+            if (!desc) info = "El descuento debe ser un % de 0 a 99.99";
+            if (precio && *precio > 0 && l.libras > 0 && desc) sub = formatoLempiras(calcularSubtotal(l.librasPagadas(), *precio));
+            colorTexto(IDC_F_PESO_INFO, l.libras > 0 && desc ? tema::CAFE_CLARO : COLOR_ROJO);
         }
-        if (precio && *precio > 0) {
+        if (precio && *precio > 0 && (!cantidad || *cantidad <= 0)) {
             if (!info.empty()) info += "   ·   ";
             info += "L " + formatoPrecio(*precio * LIBRAS_POR_QUINTAL) + " por quintal";
         }
@@ -302,13 +330,20 @@ private:
             enfocar(h_, IDC_F_TARA);
             return false;
         }
+        const auto desc = descuentoActual();
+        if (!desc) {
+            mostrarAviso(h_, "El descuento debe ser un porcentaje de 0 a 99.99 (por ejemplo 52 o 45), o déjelo vacío.");
+            enfocar(h_, IDC_F_DESCUENTO);
+            return false;
+        }
         LineaFactura l;
         l.tipoCafe = tipoActual();
         l.sacos = static_cast<int>(*sacos);
         l.tara = redondear(*tara, 2);
-        l.libras = redondear(bruto - l.tara, 2);  // se paga el peso neto
+        l.libras = redondear(bruto - l.tara, 2);  // peso neto
+        l.descuento = redondear(*desc, 2);        // se paga el neto menos este %
         l.precioLibra = redondear(*precio, 4);
-        l.subtotal = calcularSubtotal(l.libras, l.precioLibra);
+        l.subtotal = calcularSubtotal(l.librasPagadas(), l.precioLibra);
         lineas_.push_back(l);
         ponerTexto(h_, IDC_F_CANTIDAD, "");
         ponerTexto(h_, IDC_F_SACOS, "");
@@ -337,7 +372,8 @@ private:
             lvAgregar(h_, IDC_F_LINEAS,
                       {nombreTipoCafe(l.tipoCafe), l.sacos > 0 ? std::to_string(l.sacos) : std::string(),
                        formatoDecimal(l.bruto(), 2), formatoDecimal(l.tara, 2), formatoDecimal(l.libras, 2),
-                       formatoDecimal(l.quintales(), 2), "L " + formatoPrecio(l.precioLibra), formatoLempiras(l.subtotal)},
+                       l.descuento > 0 ? formatoPorcentaje(l.descuento) : std::string("-"),
+                       formatoDecimal(l.librasPagadas(), 2), "L " + formatoPrecio(l.precioLibra), formatoLempiras(l.subtotal)},
                       static_cast<LPARAM>(i));
         }
         if (!pagadoEditado_) {
@@ -357,9 +393,9 @@ private:
     void actualizarTotales() {
         const Centavos t = total();
         double libras = 0;
-        for (const auto& l : lineas_) libras += l.libras;
-        ponerTexto(h_, IDC_F_TOTAL, formatoLempiras(t) + "   (neto " + formatoDecimal(libras, 2) + " lb = " +
-                                        formatoDecimal(aQuintales(libras), 2) + " qq)");
+        for (const auto& l : lineas_) libras += l.librasPagadas();
+        ponerTexto(h_, IDC_F_TOTAL, lineas_.empty() ? formatoLempiras(t)
+                                                    : formatoLempiras(t) + "   (" + formatoDecimal(libras, 2) + " lb a pagar)");
         const auto pagado = vacio(h_, IDC_F_PAGADO) ? std::optional<Centavos>(0) : leerMonto(h_, IDC_F_PAGADO);
         if (!pagado) {
             ponerTexto(h_, IDC_F_SALDO, "monto inválido");

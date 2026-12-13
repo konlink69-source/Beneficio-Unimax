@@ -143,13 +143,14 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
     l.texto(535, y - 2, der - 535, c.carnet, 12);
     l.linea(535, y + 22, der, y + 22, GRIS_CLARO);
 
-    // Tabla de café pesado: sacos, peso bruto, tara y peso neto (el pago es sobre el peso neto).
+    // Tabla de café pesado: sacos, peso bruto, tara, peso neto y descuento del pergamino
+    // (el pago es sobre las libras a pagar = peso neto menos el descuento).
     double finTabla = 0;
     {
-        const double col[] = {izq, 190, 240, 330, 400, 490, 570, 660, der};
-        const char* const titulos[] = {"Tipo de café", "Sacos",     "Peso bruto", "Tara",
-                                       "Peso neto",    "Quintales", "Precio/lb",  "Subtotal"};
-        constexpr int COLUMNAS = 8;
+        const double col[] = {izq, 182, 222, 296, 346, 420, 482, 564, 648, der};
+        const char* const titulos[] = {"Tipo de café", "Sacos",      "Peso bruto", "Tara",    "Peso neto",
+                                       "Desc.",        "Lb a pagar", "Precio/lb",  "Subtotal"};
+        constexpr int COLUMNAS = 9;
         y = 418;
         const double altoEnc = 30, altoFila = 26;
         l.rectangulo(izq, y, der - izq, altoEnc, CAFE);
@@ -157,7 +158,8 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
             l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9, true, BLANCO, ALINEAR_CENTRO);
         const double fila = y + altoEnc;
         const int filas = std::max<int>(6, static_cast<int>(f.lineas.size()));
-        double neto = 0, tara = 0;
+        double neto = 0, tara = 0, pagadas = 0;
+        bool hayDescuento = false;
         int sacos = 0;
         auto derecha = [&](int c, double yy, const std::string& t, double tam, bool negrita) {
             l.texto(col[c], yy, col[c + 1] - col[c] - 6, t, tam, negrita, NEGRO, ALINEAR_DERECHA);
@@ -168,15 +170,18 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
                 const LineaFactura& ln = f.lineas[static_cast<size_t>(i)];
                 neto += ln.libras;
                 tara += ln.tara;
+                pagadas += ln.librasPagadas();
+                if (ln.descuento > 0) hayDescuento = true;
                 sacos += ln.sacos;
                 l.texto(col[0] + 6, yf + 6, col[1] - col[0] - 8, nombreTipoCafe(ln.tipoCafe), 9.5);
                 if (ln.sacos > 0) derecha(1, yf + 6, std::to_string(ln.sacos), 9.5, false);
                 derecha(2, yf + 6, formatoDecimal(ln.bruto(), 2), 9.5, false);
                 derecha(3, yf + 6, ln.tara > 0 ? formatoDecimal(ln.tara, 2) : "0.00", 9.5, false);
                 derecha(4, yf + 6, formatoDecimal(ln.libras, 2), 9.5, true);
-                derecha(5, yf + 6, formatoDecimal(ln.quintales(), 2), 9.5, false);
-                derecha(6, yf + 6, "L " + precio(ln.precioLibra), 9.5, false);
-                derecha(7, yf + 6, formatoLempiras(ln.subtotal), 9.5, false);
+                derecha(5, yf + 6, ln.descuento > 0 ? formatoPorcentaje(ln.descuento) : "—", 9.5, false);
+                derecha(6, yf + 6, formatoDecimal(ln.librasPagadas(), 2), 9.5, true);
+                derecha(7, yf + 6, "L " + precio(ln.precioLibra), 9.5, false);
+                derecha(8, yf + 6, formatoLempiras(ln.subtotal), 9.5, false);
             }
             l.linea(izq, yf + altoFila, der, yf + altoFila, GRIS_CLARO);
         }
@@ -187,13 +192,15 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
         derecha(2, finFilas + 8, formatoDecimal(neto + tara, 2), 9.5, true);
         derecha(3, finFilas + 8, formatoDecimal(tara, 2), 9.5, true);
         derecha(4, finFilas + 8, formatoDecimal(neto, 2), 9.5, true);
-        derecha(5, finFilas + 8, formatoDecimal(aQuintales(neto), 2), 9.5, true);
-        l.texto(col[6], finFilas + 8, col[7] - col[6] - 6, "TOTAL:", 10, true, CAFE, ALINEAR_DERECHA);
-        l.texto(col[7], finFilas + 6, col[8] - col[7] - 6, formatoLempiras(f.total), 11.5, true, NEGRO, ALINEAR_DERECHA);
+        derecha(6, finFilas + 8, formatoDecimal(pagadas, 2), 9.5, true);
+        l.texto(col[7], finFilas + 8, col[8] - col[7] - 6, "TOTAL:", 10, true, CAFE, ALINEAR_DERECHA);
+        l.texto(col[8], finFilas + 6, col[9] - col[8] - 6, formatoLempiras(f.total), 11.5, true, NEGRO, ALINEAR_DERECHA);
         finTabla = finFilas + 30;
         l.rectangulo(izq, y, der - izq, finTabla - y, SIN_COLOR, GRIS, 1.2);
         for (int i = 1; i < COLUMNAS; ++i) l.linea(col[i], y, col[i], finTabla, GRIS_CLARO);
-        l.texto(izq, finTabla + 4, der - izq, "Peso en libras. Peso neto = peso bruto - tara (sacos). Se paga el peso neto.",
+        l.texto(izq, finTabla + 4, der - izq,
+                hayDescuento ? "Peso en libras. Peso neto = peso bruto - tara (sacos). Lb a pagar = peso neto - descuento."
+                             : "Peso en libras. Peso neto = peso bruto - tara (sacos). Se paga el peso neto.",
                 8.5, false, GRIS, ALINEAR_DERECHA);
         finTabla += 12;
     }

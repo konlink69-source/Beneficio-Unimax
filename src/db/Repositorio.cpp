@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 
 #include "core/Identificacion.h"
 #include "core/Texto.h"
@@ -370,6 +371,18 @@ Cliente Repositorio::obtenerORegistrarCliente(const std::string& dni, const std:
     return n;
 }
 
+double Repositorio::descuentoPredeterminado(int tipoCafe) {
+    if (!llevaDescuento(tipoCafe)) return 0.0;
+    const bool humedo = tipoCafe == CAFE_HUMEDO;
+    std::string v = config(humedo ? "DescuentoHumedo" : "DescuentoSeco");
+    for (char& c : v) if (c == ',') c = '.';  // "52,5" también vale
+    char* fin = nullptr;
+    const double d = std::strtod(v.c_str(), &fin);
+    if (v.empty() || fin == v.c_str() || d < 0 || d >= 100)
+        return humedo ? DESCUENTO_HUMEDO_PREDETERMINADO : DESCUENTO_SECO_PREDETERMINADO;
+    return d;
+}
+
 // ================================================================ Precios
 void Repositorio::guardarPrecios(const PreciosDia& p) {
     if (!p.fecha.valida()) throw ErrorNegocio("La fecha no es válida.");
@@ -467,7 +480,8 @@ long Repositorio::registrarFactura(Factura& f) {
     {
         std::string cafe;
         for (const auto& l : f.lineas)
-            cafe += (cafe.empty() ? "" : "; ") + std::string(nombreTipoCafe(l.tipoCafe)) + " " + formatoDecimal(l.libras, 2) + " lb";
+            cafe += (cafe.empty() ? "" : "; ") + std::string(nombreTipoCafe(l.tipoCafe)) + " " + formatoDecimal(l.libras, 2) + " lb" +
+                    (l.descuento > 0 ? " - " + formatoDecimal(l.descuento, 2) + "% = " + formatoDecimal(l.librasPagadas(), 2) + " lb pagadas" : "");
         anotar("Compra",
                std::string(f.sinCaja ? "Pasó la factura anterior " : "Registró el comprobante ") + f.numeroTexto() + " de " +
                    cliente->nombre,
@@ -506,8 +520,8 @@ void Repositorio::insertarFactura(Factura& f, const Cliente& cliente) {
     f.usuario = usuario_;
     for (const auto& l : f.lineas) {
         c_.preparar(
-              "INSERT INTO FacturaDetalle (FacturaId, TipoCafeId, Libras, Galones, PrecioLibra, Subtotal, Sacos, Tara) "
-              "VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+              "INSERT INTO FacturaDetalle (FacturaId, TipoCafeId, Libras, Galones, PrecioLibra, Subtotal, Sacos, Tara, "
+              "Descuento) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .pEntero(f.id)
             .pEntero(l.tipoCafe)
             .pDecimal(l.libras)
@@ -516,6 +530,7 @@ void Repositorio::insertarFactura(Factura& f, const Cliente& cliente) {
             .pDinero(l.subtotal)
             .pEntero(l.sacos)
             .pDecimal(l.tara)
+            .pDecimal(l.descuento)
             .ejecutar();
     }
     const std::string ref = "Comprobante " + f.numeroTexto();
@@ -543,7 +558,8 @@ std::optional<Factura> Repositorio::facturaPorId(long id) {
     if (!s.siguiente()) return std::nullopt;
     Factura f = leerFactura(s);
     auto l = c_.preparar(
-        "SELECT TipoCafeId, Libras, Galones, PrecioLibra, Subtotal, Sacos, Tara FROM FacturaDetalle WHERE FacturaId = ? "
+        "SELECT TipoCafeId, Libras, Galones, PrecioLibra, Subtotal, Sacos, Tara, Descuento FROM FacturaDetalle "
+        "WHERE FacturaId = ? "
         "ORDER BY Id");
     l.pEntero(id).ejecutar();
     while (l.siguiente()) {
@@ -555,6 +571,7 @@ std::optional<Factura> Repositorio::facturaPorId(long id) {
         lf.subtotal = l.dinero(5);
         lf.sacos = static_cast<int>(l.entero(6));
         lf.tara = l.decimal(7);
+        lf.descuento = l.decimal(8);
         f.lineas.push_back(lf);
     }
     if (auto d = deudaDeComprobante("FacturaId", id)) f.vencimientoSaldo = d->vencimiento;
@@ -741,7 +758,8 @@ std::vector<LiquidacionDeposito> Repositorio::liquidaciones(long depositoId) {
 }
 
 long Repositorio::liquidarDeposito(long depositoId, const Fecha& fecha, double libras, double precioLibra, Centavos pagado,
-                                   const std::optional<Fecha>& vencimiento, const std::string& observaciones) {
+                                   const std::optional<Fecha>& vencimiento, const std::string& observaciones,
+                                   std::optional<double> descuento) {
     const auto d = depositoPorId(depositoId);
     if (!d) throw ErrorNegocio("El depósito no existe.");
     if (d->anulado) throw ErrorNegocio("El depósito " + d->numeroTexto() + " está anulado.");
@@ -765,6 +783,7 @@ long Repositorio::liquidarDeposito(long depositoId, const Fecha& fecha, double l
     l.tipoCafe = d->tipoCafe;
     l.libras = libras;
     l.precioLibra = precioLibra;
+    l.descuento = descuento ? *descuento : descuentoPredeterminado(d->tipoCafe);
     f.lineas.push_back(l);
     const std::string obs = recortar(observaciones);
     f.observaciones = limitarTexto("Venta de café en depósito " + d->numeroTexto() + (obs.empty() ? "" : ". " + obs));
@@ -809,7 +828,7 @@ void Repositorio::anularDeposito(long id, const std::string& motivo, const Fecha
 std::vector<FilaCompra> Repositorio::detalleCompras(const Fecha& desde, const Fecha& hasta) {
     auto s = c_.preparar(
         "SELECT f.Numero, f.Fecha, c.Nombre, c.DNI, d.TipoCafeId, d.Libras, d.Galones, d.PrecioLibra, d.Subtotal, "
-        "f.Categoria, d.Sacos, d.Tara "
+        "f.Categoria, d.Sacos, d.Tara, d.Descuento "
         "FROM (Facturas AS f INNER JOIN Clientes AS c ON f.ClienteId = c.Id) "
         "INNER JOIN FacturaDetalle AS d ON d.FacturaId = f.Id "
         "WHERE f.Anulada = 0 AND f.Fecha >= ? AND f.Fecha <= ? ORDER BY f.Numero, d.Id");
@@ -829,6 +848,7 @@ std::vector<FilaCompra> Repositorio::detalleCompras(const Fecha& desde, const Fe
         fc.categoria = s.entero(10) == CATEGORIA_UVA ? CATEGORIA_UVA : CATEGORIA_PERGAMINO;
         fc.linea.sacos = static_cast<int>(s.entero(11));
         fc.linea.tara = s.decimal(12);
+        fc.linea.descuento = s.decimal(13);
         r.push_back(fc);
     }
     return r;

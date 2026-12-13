@@ -187,6 +187,12 @@ void crearEsquema(Conexion& c, Dialecto d) {
         c.ejecutar("UPDATE MovimientosCaja SET Categoria = 2 WHERE Referencia LIKE 'Comprobante P-%'");
     }
 
+    // Versión 8: descuento (%) sobre el peso neto del pergamino. Lo ya registrado queda sin descuento.
+    if (!c.existeColumna("FacturaDetalle", "Descuento")) {
+        c.ejecutar("ALTER TABLE FacturaDetalle ADD COLUMN Descuento DOUBLE");
+        c.ejecutar("UPDATE FacturaDetalle SET Descuento = 0");
+    }
+
     // Versión 6: facturas anteriores pasadas al programa sin mover la caja.
     if (!c.existeColumna("Facturas", "SinCaja")) {
         c.ejecutar("ALTER TABLE Facturas ADD COLUMN SinCaja LONG");
@@ -230,6 +236,8 @@ void crearEsquema(Conexion& c, Dialecto d) {
     insertarConfigSiFalta(c, "CodigoRecuperacion", "");
     insertarConfigSiFalta(c, "MinimoCaja", "5,000.00");
     insertarConfigSiFalta(c, "PesoSaco", "1");
+    insertarConfigSiFalta(c, "DescuentoHumedo", "52");
+    insertarConfigSiFalta(c, "DescuentoSeco", "45");
 }
 
 std::string cadenaConexionAccess(const std::string& rutaArchivo) {

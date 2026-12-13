@@ -57,9 +57,20 @@ struct LineaFactura {
     Centavos subtotal = 0;
     int sacos = 0;           // sacos entregados
     double tara = 0;         // libras que se restan por los sacos (sacos x peso del saco, o a mano)
+    double descuento = 0;    // % que se descuenta del peso neto (solo pergamino húmedo y seco)
     double quintales() const { return aQuintales(libras); }
     double bruto() const { return libras + tara; }
+    // Libras que se pagan: peso neto menos el descuento. Es la base del pago.
+    double librasPagadas() const { return redondear(libras * (100.0 - descuento) / 100.0, 2); }
+    double librasDescontadas() const { return redondear(libras - librasPagadas(), 2); }
 };
+// Descuento por defecto sobre el peso neto, en %. Se cambian en Configuración.
+constexpr double DESCUENTO_HUMEDO_PREDETERMINADO = 52.0;
+constexpr double DESCUENTO_SECO_PREDETERMINADO = 45.0;
+// "45 %", "52.5 %": porcentaje sin ceros de más.
+std::string formatoPorcentaje(double p);
+// ¿A este tipo de café se le aplica descuento? (solo al pergamino).
+inline bool llevaDescuento(int tipoCafe) { return tipoCafe == CAFE_HUMEDO || tipoCafe == CAFE_SECO; }
 // Peso de un saco vacío (tara) por defecto, en libras. Se cambia en Configuración.
 constexpr double PESO_SACO_PREDETERMINADO = 1.0;
 

@@ -118,19 +118,21 @@ BEGIN
 
     GROUPBOX        "2. Café pesado (el pago se calcula por libra; 1 quintal = 100 libras)", IDC_STATIC, 6, 72, 548, 50
     LTEXT           "Tipo de café", IDC_STATIC, 14, 84, 80, 8
-    COMBOBOX        IDC_F_TIPO, 14, 94, 90, 80, COMBO
-    LTEXT           "Peso bruto", IDC_STATIC, 112, 84, 90, 8
-    EDITTEXT        IDC_F_CANTIDAD, 112, 94, 52, 14, NUM
-    COMBOBOX        IDC_F_UNIDAD, 166, 94, 52, 60, COMBO
-    LTEXT           "Sacos", IDC_STATIC, 226, 84, 34, 8
-    EDITTEXT        IDC_F_SACOS, 226, 94, 34, 14, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL
-    LTEXT           "Tara (lb)", IDC_STATIC, 268, 84, 44, 8
-    EDITTEXT        IDC_F_TARA, 268, 94, 44, 14, NUM
-    LTEXT           "Precio por libra", IDC_STATIC, 320, 84, 60, 8
-    EDITTEXT        IDC_F_PRECIO, 320, 94, 56, 14, NUM
+    COMBOBOX        IDC_F_TIPO, 14, 94, 82, 80, COMBO
+    LTEXT           "Peso bruto", IDC_STATIC, 102, 84, 90, 8
+    EDITTEXT        IDC_F_CANTIDAD, 102, 94, 48, 14, NUM
+    COMBOBOX        IDC_F_UNIDAD, 152, 94, 48, 60, COMBO
+    LTEXT           "Sacos", IDC_STATIC, 206, 84, 30, 8
+    EDITTEXT        IDC_F_SACOS, 206, 94, 30, 14, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL
+    LTEXT           "Tara (lb)", IDC_STATIC, 242, 84, 40, 8
+    EDITTEXT        IDC_F_TARA, 242, 94, 40, 14, NUM
+    LTEXT           "Desc. (%)", IDC_STATIC, 288, 84, 36, 8
+    EDITTEXT        IDC_F_DESCUENTO, 288, 94, 34, 14, NUM
+    LTEXT           "Precio por libra", IDC_STATIC, 328, 84, 56, 8
+    EDITTEXT        IDC_F_PRECIO, 328, 94, 50, 14, NUM
     LTEXT           "Subtotal", IDC_STATIC, 384, 84, 52, 8
     EDITTEXT        IDC_F_SUBTOTAL, 384, 94, 56, 14, ES_READONLY | ES_RIGHT | ES_AUTOHSCROLL | NOT WS_TABSTOP
-    LTEXT           "", IDC_F_PESO_INFO, 112, 110, 328, 9, SS_ENDELLIPSIS
+    LTEXT           "", IDC_F_PESO_INFO, 102, 110, 338, 9, SS_ENDELLIPSIS
     PUSHBUTTON      "Agregar línea", IDC_F_AGREGAR, 444, 92, 52, 16
     PUSHBUTTON      "Quitar línea", IDC_F_QUITAR, 500, 92, 48, 16
 
@@ -445,27 +447,32 @@ BEGIN
     LTEXT           "Dirección:", IDC_STATIC, 14, 53, 40, 8
     EDITTEXT        IDC_G_DIRECCION, 58, 51, 208, 14, ES_AUTOHSCROLL
 
-    GROUPBOX        "Caja, numeración y tara", IDC_STATIC, 6, 78, 268, 130
+    GROUPBOX        "Caja, numeración, tara y descuento", IDC_STATIC, 6, 78, 268, 144
     LTEXT           "Saldo inicial de la caja (L):", IDC_STATIC, 14, 93, 120, 8
     EDITTEXT        IDC_G_APERTURA, 140, 91, 70, 14, NUM
     LTEXT           "Dinero en caja el primer día de uso (solo cuenta antes del primer cierre).", IDC_STATIC, 14, 107, 252, 9
     LTEXT           "Alerta si en caja hay menos de (L):", IDC_STATIC, 14, 122, 124, 8
     EDITTEXT        IDC_G_MINIMO, 140, 120, 70, 14, NUM
-    LTEXT           "Primer No. factura de uva (U-):", IDC_STATIC, 14, 140, 124, 8
+    LTEXT           "Primer No. de factura (uva / perg.):", IDC_STATIC, 14, 140, 124, 8
     EDITTEXT        IDC_G_NUMFAC, 140, 138, 44, 14, ES_NUMBER | ES_AUTOHSCROLL
-    LTEXT           "Primer No. factura de pergamino (P-):", IDC_STATIC, 14, 156, 124, 8
-    EDITTEXT        IDC_G_NUMFAC_P, 140, 154, 44, 14, ES_NUMBER | ES_AUTOHSCROLL
-    LTEXT           "Primer No. de venta:", IDC_STATIC, 14, 172, 124, 8
-    EDITTEXT        IDC_G_NUMVEN, 140, 170, 44, 14, ES_NUMBER | ES_AUTOHSCROLL
-    LTEXT           "Tara de un saco (lb):", IDC_STATIC, 14, 188, 124, 8
-    EDITTEXT        IDC_G_PESO_SACO, 140, 186, 44, 14, NUM
-    LTEXT           "Por saco; se cambia en cada línea.", IDC_STATIC, 190, 183, 78, 20
+    LTEXT           "/", IDC_STATIC, 187, 140, 6, 8
+    EDITTEXT        IDC_G_NUMFAC_P, 194, 138, 44, 14, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Primer No. de venta:", IDC_STATIC, 14, 156, 124, 8
+    EDITTEXT        IDC_G_NUMVEN, 140, 154, 44, 14, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Tara de un saco (lb):", IDC_STATIC, 14, 172, 124, 8
+    EDITTEXT        IDC_G_PESO_SACO, 140, 170, 44, 14, NUM
+    LTEXT           "Por saco; se cambia en cada línea.", IDC_STATIC, 190, 167, 78, 20
+    LTEXT           "Descuento pergamino húmedo (%):", IDC_STATIC, 14, 188, 124, 8
+    EDITTEXT        IDC_G_DESC_HUMEDO, 140, 186, 44, 14, NUM
+    LTEXT           "Descuento pergamino seco (%):", IDC_STATIC, 14, 204, 124, 8
+    EDITTEXT        IDC_G_DESC_SECO, 140, 202, 44, 14, NUM
+    LTEXT           "Se resta del peso neto. Se cambia en cada línea.", IDC_STATIC, 190, 187, 78, 28
 
-    GROUPBOX        "Archivos y Google Drive", IDC_STATIC, 6, 212, 268, 68
-    LTEXT           "", IDC_G_RUTA, 14, 224, 252, 26
-    PUSHBUTTON      "Respaldar base de datos...", IDC_G_RESPALDAR, 14, 256, 98, 16
-    PUSHBUTTON      "Abrir carpeta de datos", IDC_G_CARPETA, 116, 256, 82, 16
-    PUSHBUTTON      "Google Drive...", IDC_G_NUBE, 202, 256, 64, 16
+    GROUPBOX        "Archivos y Google Drive", IDC_STATIC, 6, 226, 268, 56
+    LTEXT           "", IDC_G_RUTA, 14, 237, 252, 19
+    PUSHBUTTON      "Respaldar base de datos...", IDC_G_RESPALDAR, 14, 261, 98, 16
+    PUSHBUTTON      "Abrir carpeta de datos", IDC_G_CARPETA, 116, 261, 82, 16
+    PUSHBUTTON      "Google Drive...", IDC_G_NUBE, 202, 261, 64, 16
 
     GROUPBOX        "Recordatorio diario de deudas", IDC_STATIC, 280, 2, 274, 102
     LTEXT           "Avisar las deudas que vencen en los próximos", IDC_STATIC, 288, 17, 160, 8
@@ -495,7 +502,7 @@ BEGIN
     PUSHBUTTON      "Usuarios...", IDC_G_USUARIOS, 288, 256, 70, 16
     PUSHBUTTON      "Cambiar mi contraseña...", IDC_G_CLAVE, 362, 256, 100, 16
 
-    PUSHBUTTON      "Guardar configuración", IDC_G_GUARDAR, 6, 286, 110, 20
+    PUSHBUTTON      "Guardar configuración", IDC_G_GUARDAR, 6, 287, 110, 20
 END
 // =====================================================================  Diálogos modales
 IDD_SEL_CLIENTE DIALOGEX 0, 0, 520, 262
@@ -571,7 +578,7 @@ BEGIN
     PUSHBUTTON      "Cancelar", IDCANCEL, 243, 128, 50, 16
 END
 
-IDD_LIQUIDAR DIALOGEX 0, 0, 330, 214
+IDD_LIQUIDAR DIALOGEX 0, 0, 330, 234
 STYLE ESTILO_MODAL
 CAPTION "Vender café en depósito"
 FONT 9, "Segoe UI", 400, 0, 0x1
@@ -586,17 +593,20 @@ BEGIN
     LTEXT           "", IDC_LQ_PRECIO_INFO, 160, 70, 163, 9, SS_ENDELLIPSIS
     LTEXT           "Fecha:", IDC_STATIC, 7, 90, 76, 8
     CONTROL         "", IDC_LQ_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 86, 87, 80, 14
-    LTEXT           "Total a pagarle:", IDC_STATIC, 7, 109, 76, 8
-    LTEXT           "", IDC_LQ_TOTAL, 86, 108, 237, 10
-    LTEXT           "Se le paga ahora (L):", IDC_STATIC, 7, 128, 76, 8
-    EDITTEXT        IDC_LQ_PAGADO, 86, 126, 70, 14, NUM
-    LTEXT           "Pagar saldo el:", IDC_STATIC, 162, 128, 54, 8
-    CONTROL         "", IDC_LQ_VENCE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | DTS_SHOWNONE | WS_TABSTOP, 218, 126, 105, 14
-    LTEXT           "Observaciones:", IDC_STATIC, 7, 148, 76, 8
-    EDITTEXT        IDC_LQ_OBS, 86, 146, 237, 14, ES_AUTOHSCROLL
-    LTEXT           "", IDC_LQ_CAJA, 7, 166, 316, 18
-    DEFPUSHBUTTON   "Guardar venta", IDOK, 210, 192, 60, 16
-    PUSHBUTTON      "Cancelar", IDCANCEL, 273, 192, 50, 16
+    LTEXT           "Descuento (%):", IDC_STATIC, 7, 109, 76, 8
+    EDITTEXT        IDC_LQ_DESCUENTO, 86, 107, 40, 14, NUM
+    LTEXT           "", IDC_LQ_DESC_INFO, 132, 109, 191, 9, SS_ENDELLIPSIS
+    LTEXT           "Total a pagarle:", IDC_STATIC, 7, 129, 76, 8
+    LTEXT           "", IDC_LQ_TOTAL, 86, 128, 237, 10
+    LTEXT           "Se le paga ahora (L):", IDC_STATIC, 7, 148, 76, 8
+    EDITTEXT        IDC_LQ_PAGADO, 86, 146, 70, 14, NUM
+    LTEXT           "Pagar saldo el:", IDC_STATIC, 162, 148, 54, 8
+    CONTROL         "", IDC_LQ_VENCE, "SysDateTimePick32", DTS_SHORTDATEFORMAT | DTS_SHOWNONE | WS_TABSTOP, 218, 146, 105, 14
+    LTEXT           "Observaciones:", IDC_STATIC, 7, 168, 76, 8
+    EDITTEXT        IDC_LQ_OBS, 86, 166, 237, 14, ES_AUTOHSCROLL
+    LTEXT           "", IDC_LQ_CAJA, 7, 186, 316, 18
+    DEFPUSHBUTTON   "Guardar venta", IDOK, 210, 212, 60, 16
+    PUSHBUTTON      "Cancelar", IDCANCEL, 273, 212, 50, 16
 END
 
 IDD_MOVIMIENTO DIALOGEX 0, 0, 280, 130

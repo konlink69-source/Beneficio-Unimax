@@ -86,6 +86,9 @@ public:
     Cliente obtenerORegistrarCliente(const std::string& dni, const std::string& nombre,
                                      const std::string& telefono, int tipo);
 
+    // Descuento (%) por defecto sobre el peso neto: 52 % húmedo y 45 % seco (Configuración); 0 para la uva.
+    double descuentoPredeterminado(int tipoCafe);
+
     // ------------------------------------------------ Precios del día
     void guardarPrecios(const PreciosDia& p);
     PreciosDia preciosDelDia(const Fecha& f);
@@ -114,8 +117,10 @@ public:
     std::vector<LiquidacionDeposito> liquidaciones(long depositoId);
     // Vende "libras" del depósito al precio dado: hace una factura normal (U- o P-) que paga "pagado"
     // en efectivo y deja el resto como deuda. Devuelve el Id de la factura.
+    // "descuento" (%) sobre el peso, solo pergamino; si no se da, el de Configuración.
     long liquidarDeposito(long depositoId, const Fecha& fecha, double libras, double precioLibra, Centavos pagado,
-                          const std::optional<Fecha>& vencimiento, const std::string& observaciones);
+                          const std::optional<Fecha>& vencimiento, const std::string& observaciones,
+                          std::optional<double> descuento = std::nullopt);
     // Solo si no tiene ventas activas.
     void anularDeposito(long id, const std::string& motivo, const Fecha& hoy);
 

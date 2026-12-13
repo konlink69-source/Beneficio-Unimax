@@ -167,8 +167,8 @@ def factura():
     h.etiqueta("D8", "Teléfono:", alinear="right")
     h.campo("TELEFONO", "E8", combinar="E8:F8", borde=True)
 
-    h.encabezados_tabla(10, "A", ["Tipo de café", "Peso neto (lb)", "Quintales", "Sacos", "Precio por libra", "Subtotal"])
-    formatos = [None, FMT_PESO, FMT_PESO, "#,##0", FMT_PRECIO, FMT_L]
+    h.encabezados_tabla(10, "A", ["Tipo de café", "Peso neto (lb)", "Descuento", "Lb a pagar", "Precio por libra", "Subtotal"])
+    formatos = [None, FMT_PESO, None, FMT_PESO, FMT_PRECIO, FMT_L]
     for fila in range(11, 21):
         for i, fmt in enumerate(formatos):
             c = ws.cell(row=fila, column=i + 1)
@@ -180,8 +180,7 @@ def factura():
 
     h.texto("A21", "TOTALES", negrita=True, alinear="right")
     h.campo("TOTAL_LIBRAS", "B21", formato=FMT_PESO, negrita=True)
-    h.campo("TOTAL_QUINTALES", "C21", formato=FMT_PESO, negrita=True)
-    h.campo("TOTAL_SACOS", "D21", formato="#,##0", negrita=True)
+    h.campo("TOTAL_PAGAR", "D21", formato=FMT_PESO, negrita=True)
     h.etiqueta("E21", "TOTAL:", alinear="right")
     h.campo("TOTAL", "F21", formato=FMT_L, negrita=True, tam=12)
     for col in "ABCDEF":
@@ -191,6 +190,8 @@ def factura():
     # Peso bruto, sacos y tara (el pago es sobre el peso neto = bruto - tara).
     h.etiqueta("A22", "Peso bruto (lb):", alinear="right")
     h.campo("TOTAL_BRUTO", "B22", formato=FMT_PESO)
+    h.etiqueta("C22", "Sacos:", alinear="right")
+    h.campo("TOTAL_SACOS", "D22", formato="#,##0")
     h.etiqueta("E22", "Tara (lb):", alinear="right")
     h.campo("TOTAL_TARA", "F22", formato=FMT_PESO)
     h.etiqueta("D23", "Pagado en efectivo:", combinar="D23:E23", alinear="right")

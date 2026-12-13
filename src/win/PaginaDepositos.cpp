@@ -52,6 +52,14 @@ protected:
         info += "\nQueda en depósito: " + pesoTexto(d_.librasPendientes());
         ponerTexto(h_, IDC_LQ_INFO, info);
         ponerTexto(h_, IDC_LQ_CANTIDAD, formatoDecimal(d_.librasPendientes(), 2));
+        // Descuento del peso (solo pergamino), el de Configuración; se puede cambiar.
+        if (llevaDescuento(d_.tipoCafe)) {
+            ponerTexto(h_, IDC_LQ_DESCUENTO, formatoDecimal(repo().descuentoPredeterminado(d_.tipoCafe), 2));
+        } else {
+            habilitar(h_, IDC_LQ_DESCUENTO, false);
+            ponerTexto(h_, IDC_LQ_DESC_INFO, "La uva no lleva descuento.");
+        }
+        colorTexto(IDC_LQ_DESC_INFO, COLOR_GRIS);
         ponerPrecioDelDia();
         actualizar();
         enfocar(h_, IDC_LQ_PRECIO);
@@ -61,6 +69,7 @@ protected:
         switch (id) {
             case IDC_LQ_CANTIDAD:
             case IDC_LQ_PRECIO:
+            case IDC_LQ_DESCUENTO:
                 if (codigo == EN_CHANGE) actualizar();
                 return true;
             case IDC_LQ_PAGADO:
@@ -123,6 +132,12 @@ protected:
             enfocar(h_, IDC_LQ_PRECIO);
             return false;
         }
+        const auto desc = descuentoActual();
+        if (!desc) {
+            mostrarAviso(h_, "El descuento debe ser un porcentaje de 0 a 99.99 (por ejemplo 52 o 45), o déjelo vacío.");
+            enfocar(h_, IDC_LQ_DESCUENTO);
+            return false;
+        }
         const auto pagado = vacio(h_, IDC_LQ_PAGADO) ? std::optional<Centavos>(0) : leerMonto(h_, IDC_LQ_PAGADO);
         if (!pagado || *pagado < 0) {
             mostrarAviso(h_, "El monto que se le paga ahora no es válido.");
@@ -136,8 +151,9 @@ protected:
             return false;
         }
         std::string pregunta = "¿Vender el café en depósito?\n\nProductor: " + d_.clienteNombre + "\n" +
-                               nombreTipoCafe(d_.tipoCafe) + ": " + pesoTexto(*libras) + " a L " + formatoPrecio(*precio) +
-                               " la libra\nTotal: " + formatoLempiras(total) + "\nSe le paga ahora: " + formatoLempiras(*pagado);
+                               nombreTipoCafe(d_.tipoCafe) + ": " + pesoTexto(*libras) +
+                               (*desc > 0 ? " - " + formatoPorcentaje(*desc) + " = " + pesoTexto(librasPagadas()) : std::string()) +
+                               " a L " + formatoPrecio(*precio) + " la libra\nTotal: " + formatoLempiras(total) + "\nSe le paga ahora: " + formatoLempiras(*pagado);
         if (total - *pagado > 0) pregunta += "\nQueda debiéndole: " + formatoLempiras(total - *pagado);
         const double quedan = redondear(d_.librasPendientes() - *libras, 2);
         pregunta += quedan > 0 ? "\n\nSeguirán en depósito " + pesoTexto(quedan) + "."
@@ -145,7 +161,8 @@ protected:
         if (!confirmar(h_, pregunta)) return false;
         return intentar(h_, [&] {
             facturaId_ = repo().liquidarDeposito(depositoId_, leerFecha(h_, IDC_LQ_FECHA), *libras, redondear(*precio, 4),
-                                                 *pagado, leerFechaOpc(h_, IDC_LQ_VENCE), texto(h_, IDC_LQ_OBS));
+                                                 *pagado, leerFechaOpc(h_, IDC_LQ_VENCE), texto(h_, IDC_LQ_OBS),
+                                                 redondear(*desc, 2));
         });
     }
 
@@ -156,11 +173,27 @@ private:
         return redondear(aLibras(*c, static_cast<Unidad>(comboDato(h_, IDC_LQ_UNIDAD, 0))), 2);
     }
 
+    // Descuento escrito (vacío = 0; la uva no lleva). nullopt si no es válido.
+    std::optional<double> descuentoActual() const {
+        if (!llevaDescuento(d_.tipoCafe) || vacio(h_, IDC_LQ_DESCUENTO)) return 0.0;
+        const auto d = leerDecimal(h_, IDC_LQ_DESCUENTO);
+        if (!d || *d < 0 || *d >= 100) return std::nullopt;
+        return d;
+    }
+
+    // Libras que se pagan: las que vende menos el descuento.
+    double librasPagadas() const {
+        LineaFactura l;
+        l.libras = librasActuales().value_or(0);
+        l.descuento = redondear(descuentoActual().value_or(0), 2);
+        return l.librasPagadas();
+    }
+
     Centavos totalActual() const {
         const auto libras = librasActuales();
         const auto precio = leerDecimal(h_, IDC_LQ_PRECIO);
-        if (!libras || !precio || *libras <= 0 || *precio <= 0) return 0;
-        return calcularSubtotal(*libras, redondear(*precio, 4));
+        if (!libras || !precio || !descuentoActual() || *libras <= 0 || *precio <= 0) return 0;
+        return calcularSubtotal(librasPagadas(), redondear(*precio, 4));
     }
 
     // Precio del día de la fecha elegida (o el último registrado) para el tipo de café del depósito.
@@ -188,9 +221,19 @@ private:
         std::string s;
         if (t > 0) {
             s = formatoLempiras(t);
-            if (libras) s += "  por " + pesoTexto(*libras);
+            if (libras) s += "  por " + formatoDecimal(librasPagadas(), 2) + " lb";
         }
         ponerTexto(h_, IDC_LQ_TOTAL, s);
+        if (llevaDescuento(d_.tipoCafe)) {
+            const auto desc = descuentoActual();
+            std::string di;
+            if (!desc) di = "Escriba un % de 0 a 99.99.";
+            else if (libras && *libras > 0)
+                di = "Se descuentan " + formatoDecimal(redondear(*libras - librasPagadas(), 2), 2) + " lb; se pagan " +
+                     formatoDecimal(librasPagadas(), 2) + " lb.";
+            ponerTexto(h_, IDC_LQ_DESC_INFO, di);
+            colorTexto(IDC_LQ_DESC_INFO, desc ? COLOR_GRIS : COLOR_ROJO);
+        }
         if (!pagadoEditado_) {
             actualizando_ = true;
             ponerTexto(h_, IDC_LQ_PAGADO, t > 0 ? formatoMonto(t) : std::string());

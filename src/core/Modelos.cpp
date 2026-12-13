@@ -7,6 +7,15 @@
 
 namespace bu {
 
+std::string formatoPorcentaje(double p) {
+    std::string s = formatoDecimal(p, 2);
+    if (s.find('.') != std::string::npos) {
+        while (!s.empty() && s.back() == '0') s.pop_back();
+        if (!s.empty() && s.back() == '.') s.pop_back();
+    }
+    return s + " %";
+}
+
 const char* nombreTipoCafe(int tipo) {
     switch (tipo) {
         case CAFE_UVA: return "Uva";
@@ -98,7 +107,8 @@ void recalcularFactura(Factura& f) {
         l.galones = redondear(l.galones, 2);
         l.tara = redondear(l.tara, 2);
         l.precioLibra = redondear(l.precioLibra, 4);
-        l.subtotal = calcularSubtotal(l.libras, l.precioLibra);
+        l.descuento = llevaDescuento(l.tipoCafe) ? redondear(l.descuento, 2) : 0.0;
+        l.subtotal = calcularSubtotal(l.librasPagadas(), l.precioLibra);
         f.total += l.subtotal;
         f.totalLibras += l.libras;
     }
@@ -116,6 +126,7 @@ std::string validarFactura(const Factura& f) {
         if (l.libras <= 0) return "Hay una línea sin peso (las libras deben ser mayores que cero).";
         if (l.galones < 0) return "Los galones no pueden ser negativos.";
         if (l.sacos < 0 || l.tara < 0) return "Los sacos y la tara no pueden ser negativos.";
+        if (l.descuento < 0 || l.descuento >= 100) return "El descuento debe estar entre 0 y 99.99 %.";
         if (l.precioLibra <= 0) return "Hay una línea sin precio por libra.";
         if (categoriaDe(l.tipoCafe) != categoriaDe(f.lineas.front().tipoCafe))
             return "Las facturas de uva y de pergamino van aparte. Guarde una factura solo con uva y otra solo con "
