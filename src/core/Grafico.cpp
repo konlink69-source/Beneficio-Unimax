@@ -437,6 +437,13 @@ Lienzo lienzoVenta(const Empresa& e, const Venta& v, const Cliente& c) {
 }
 
 // ================================================================ Informe del día
+// Peso en una celda de tabla: las libras y, en el pergamino, los quintales debajo en pequeño.
+static void pesoEnCelda(Lienzo& l, double x, double y, double ancho, int tipo, double libras, bool negrita,
+                        uint32_t color) {
+    l.texto(x, y + 5, ancho, textoLibras(libras), 10.5, negrita, color, ALINEAR_DERECHA);
+    if (usaQuintales(tipo)) l.texto(x, y + 23, ancho, textoPeso(tipo, libras), 8.5, false, GRIS, ALINEAR_DERECHA);
+}
+
 Lienzo lienzoInformeDia(const Empresa& e, const Fecha& dia, const ResumenDia& hoy, const ResumenDia& mes,
                         const ResumenDia& cosecha, const Fecha& desdeCosecha) {
     Lienzo l;
@@ -448,12 +455,13 @@ Lienzo lienzoInformeDia(const Empresa& e, const Fecha& dia, const ResumenDia& ho
     l.texto(izq, 226, der - izq, dia.texto(), 13, false, CAFE, ALINEAR_CENTRO);
 
     // Dos recuadros grandes: lo comprado hoy de uva y de pergamino.
-    // La uva en libras y el pergamino en quintales.
+    // En libras; el pergamino además en quintales.
     auto recuadro = [&](double x, const char* titulo, uint32_t color, int tipo, double libras, int comprobantes) {
         l.rectangulo(x, 268, 360, 150, color);
         l.texto(x, 280, 360, titulo, 15, true, BLANCO, ALINEAR_CENTRO);
-        l.texto(x, 318, 360, textoPeso(tipo, libras), 30, true, BLANCO, ALINEAR_CENTRO);
-        l.texto(x, 382, 360, std::to_string(comprobantes) + (comprobantes == 1 ? " factura" : " facturas"), 11, false,
+        l.texto(x, 312, 360, textoLibras(libras), 28, true, BLANCO, ALINEAR_CENTRO);
+        if (usaQuintales(tipo)) l.texto(x, 356, 360, "= " + textoPeso(tipo, libras), 12, true, BLANCO, ALINEAR_CENTRO);
+        l.texto(x, 386, 360, std::to_string(comprobantes) + (comprobantes == 1 ? " factura" : " facturas"), 11, false,
                 BLANCO, ALINEAR_CENTRO);
     };
     recuadro(izq, "UVA HOY", UVA, CAFE_UVA, hoy.libras[CAFE_UVA], hoy.comprobantesUva);
@@ -462,7 +470,7 @@ Lienzo lienzoInformeDia(const Empresa& e, const Fecha& dia, const ResumenDia& ho
     // Tabla: hoy, mes y cosecha, cada tipo por separado.
     double y = 450;
     const double col[] = {izq, 250, 430, 610, der};
-    l.texto(izq, y, der - izq, "Comprado por tipo de café (uva en libras, pergamino en quintales)", 12, true, CAFE);
+    l.texto(izq, y, der - izq, "Comprado por tipo de café (en libras; el pergamino también en quintales)", 12, true, CAFE);
     y += 28;
     l.rectangulo(izq, y, der - izq, 26, CAFE);
     l.texto(col[0] + 8, y + 5, col[1] - col[0], "Tipo de café", 9.5, true, BLANCO);
@@ -480,14 +488,14 @@ Lienzo lienzoInformeDia(const Empresa& e, const Fecha& dia, const ResumenDia& ho
                           {"Pergamino seco", CAFE_SECO, false}, {"Total pergamino", 0, true}};
     const double inicioTabla = y - 26;
     for (const auto& f : filas) {
-        l.texto(col[0] + 8, y + 6, col[1] - col[0], f.nombre, 10.5, f.negrita, f.tipo == CAFE_UVA ? UVA : NEGRO);
         const int tipoU = f.tipo ? f.tipo : CAFE_SECO;
+        const bool qq = usaQuintales(tipoU);
+        l.texto(col[0] + 8, y + (qq ? 11 : 6), col[1] - col[0], f.nombre, 10.5, f.negrita, f.tipo == CAFE_UVA ? UVA : NEGRO);
         for (int p = 0; p < 3; ++p) {
             const double lb = f.tipo ? datos[p]->libras[f.tipo] : datos[p]->librasPergamino();
-            l.texto(col[1 + p], y + 6, col[2 + p] - col[1 + p] - 10, textoPeso(tipoU, lb), 10.5, f.negrita, NEGRO,
-                    ALINEAR_DERECHA);
+            pesoEnCelda(l, col[1 + p], y, col[2 + p] - col[1 + p] - 10, tipoU, lb, f.negrita, NEGRO);
         }
-        y += 30;
+        y += qq ? 42 : 30;
         l.linea(izq, y, der, y, GRIS_CLARO);
     }
     l.rectangulo(izq, inicioTabla, der - izq, y - inicioTabla, SIN_COLOR, GRIS, 1.2);
@@ -515,11 +523,12 @@ Lienzo lienzoInventario(const Empresa& e, const Fecha& hasta, const Inventario& 
     l.texto(izq, 226, der - izq, "Al " + hasta.texto(), 13, false, CAFE, ALINEAR_CENTRO);
 
     // Recuadros: uva y pergamino en bodega.
-    // La uva en libras y el pergamino en quintales.
+    // En libras; el pergamino además en quintales.
     auto recuadro = [&](double x, const char* titulo, uint32_t color, int tipo, double libras) {
         l.rectangulo(x, 268, 360, 130, color);
         l.texto(x, 280, 360, titulo, 15, true, BLANCO, ALINEAR_CENTRO);
-        l.texto(x, 322, 360, textoPeso(tipo, libras), 30, true, BLANCO, ALINEAR_CENTRO);
+        l.texto(x, 314, 360, textoLibras(libras), 28, true, BLANCO, ALINEAR_CENTRO);
+        if (usaQuintales(tipo)) l.texto(x, 360, 360, "= " + textoPeso(tipo, libras), 12, true, BLANCO, ALINEAR_CENTRO);
     };
     recuadro(izq, "UVA EN BODEGA", UVA, CAFE_UVA, inv.existencia(CAFE_UVA));
     recuadro(440, "PERGAMINO EN BODEGA", PERGAMINO, CAFE_SECO, inv.existencia(CAFE_HUMEDO) + inv.existencia(CAFE_SECO));
@@ -547,14 +556,14 @@ Lienzo lienzoInventario(const Empresa& e, const Fecha& hasta, const Inventario& 
             v[2] += inv.existencia(t);
         }
         const bool negrita = f.tipo == 0;
-        l.texto(col[0] + 8, y + 6, col[1] - col[0], f.nombre, 10.5, negrita, f.tipo == CAFE_UVA ? UVA : NEGRO);
         const int tipoU = f.tipo ? f.tipo : CAFE_SECO;
+        const bool qq = usaQuintales(tipoU);
+        l.texto(col[0] + 8, y + (qq ? 11 : 6), col[1] - col[0], f.nombre, 10.5, negrita, f.tipo == CAFE_UVA ? UVA : NEGRO);
         for (int p = 0; p < 3; ++p) {
             const uint32_t color = (p == 2 && v[2] < -0.005) ? 0xC00000 : NEGRO;
-            l.texto(col[1 + p], y + 6, col[2 + p] - col[1 + p] - 10, textoPeso(tipoU, v[p]), 10.5, negrita || p == 2,
-                    color, ALINEAR_DERECHA);
+            pesoEnCelda(l, col[1 + p], y, col[2 + p] - col[1 + p] - 10, tipoU, v[p], negrita || p == 2, color);
         }
-        y += 30;
+        y += qq ? 42 : 30;
         l.linea(izq, y, der, y, GRIS_CLARO);
     }
     l.rectangulo(izq, inicioTabla, der - izq, y - inicioTabla, SIN_COLOR, GRIS, 1.2);
@@ -568,7 +577,7 @@ Lienzo lienzoInventario(const Empresa& e, const Fecha& hasta, const Inventario& 
         for (int t = 1; t <= NUM_TIPOS_CAFE; ++t) {
             if (inv.enDeposito[t] <= 0.005) continue;
             l.texto(izq + 10, y, 300, nombreTipoCafe(t), 10.5, false, t == CAFE_UVA ? UVA : NEGRO);
-            l.texto(610, y, der - 610, textoPeso(t, inv.enDeposito[t]), 10.5, true, NEGRO, ALINEAR_DERECHA);
+            l.texto(450, y, der - 450, textoLibrasYQuintales(t, inv.enDeposito[t]), 10.5, true, NEGRO, ALINEAR_DERECHA);
             y += 22;
         }
         l.linea(izq, y, der, y, GRIS_CLARO);
@@ -576,7 +585,7 @@ Lienzo lienzoInventario(const Empresa& e, const Fecha& hasta, const Inventario& 
         l.texto(izq + 10, y, 300, "Total en bodega (del beneficio + en depósito)", 10.5, true, NEGRO);
         const double uva = inv.existencia(CAFE_UVA) + inv.enDeposito[CAFE_UVA];
         const double perg = inv.total() + inv.totalDeposito() - uva;
-        l.texto(400, y, der - 400, "Uva " + textoPeso(CAFE_UVA, uva) + "   ·   Pergamino " + textoPeso(CAFE_SECO, perg),
+        l.texto(400, y, der - 400, "Uva " + textoLibras(uva) + "   ·   Pergamino " + textoLibrasYQuintales(CAFE_SECO, perg),
                 10.5, true, NEGRO, ALINEAR_DERECHA);
         y += 34;
     }

@@ -346,8 +346,10 @@ def reporte_compras():
     h.campo("CANT_COMPROBANTES", "C6", formato="0", negrita=True, alinear="left")
     h.texto("A7", "Uva (libras):", combinar="A7:B7", fondo=CREMA)
     h.campo("TOTAL_LIBRAS", "C7", formato=FMT_PESO, negrita=True, alinear="left")
-    h.texto("A8", "Pergamino (quintales):", combinar="A8:B8", fondo=CREMA)
-    h.campo("TOTAL_QUINTALES", "C8", formato=FMT_PRECIO, negrita=True, alinear="left")
+    h.texto("A8", "Pergamino (libras):", combinar="A8:B8", fondo=CREMA)
+    h.campo("TOTAL_LIBRAS_PERGAMINO", "C8", formato=FMT_PESO, negrita=True, alinear="left")
+    h.texto("A9", "Pergamino (quintales):", combinar="A9:B9", fondo=CREMA)
+    h.campo("TOTAL_QUINTALES", "C9", formato=FMT_PRECIO, negrita=True, alinear="left")
     h.texto("E6", "Total comprado:", fondo=CREMA)
     h.campo("TOTAL_MONTO", "F6", formato=FMT_L, negrita=True, combinar="F6:G6", alinear="right")
     h.texto("E7", "Pagado en efectivo:", fondo=CREMA)
@@ -356,7 +358,7 @@ def reporte_compras():
     h.campo("TOTAL_SALDO", "F8", formato=FMT_L, combinar="F8:G8", alinear="right")
 
     h.texto("C10", "RESUMEN POR TIPO DE CAFÉ", negrita=True, tam=12, color=CAFE)
-    h.encabezados_tabla(11, "C", ["Tipo de café", "Libras (uva)", "Quintales (perg.)", "Sacos",
+    h.encabezados_tabla(11, "C", ["Tipo de café", "Libras", "Quintales (perg.)", "Sacos",
                                   "Precio promedio (uva /lb, perg. /qq)", "Monto"])
     for fila in range(12, 15):
         for col in "CDEFGH":
@@ -364,7 +366,7 @@ def reporte_compras():
     h.nombre("RESUMEN", "C12")
 
     h.texto("A16", "DETALLE DE COMPRAS (no incluye comprobantes anulados)", negrita=True, tam=12, color=CAFE)
-    h.encabezados_tabla(17, "A", ["Comprobante", "Fecha", "Productor", "DNI / RTN", "Tipo de café", "Libras (uva)",
+    h.encabezados_tabla(17, "A", ["Comprobante", "Fecha", "Productor", "DNI / RTN", "Tipo de café", "Libras",
                                   "Quintales (perg.)", "Sacos", "Precio (uva /lb, perg. /qq)", "Subtotal"])
     h.nombre("DETALLE", "A18")
     h.pagina(horizontal=True, titulos="17:17")
@@ -385,8 +387,10 @@ def reporte_ventas():
     h.campo("CANT_VENTAS", "C6", formato="0", negrita=True, alinear="left")
     h.texto("A7", "Uva (libras):", combinar="A7:B7", fondo=CREMA)
     h.campo("TOTAL_LIBRAS", "C7", formato=FMT_PESO, negrita=True, alinear="left")
-    h.texto("A8", "Pergamino (quintales):", combinar="A8:B8", fondo=CREMA)
-    h.campo("TOTAL_QUINTALES", "C8", formato=FMT_PRECIO, negrita=True, alinear="left")
+    h.texto("A8", "Pergamino (libras):", combinar="A8:B8", fondo=CREMA)
+    h.campo("TOTAL_LIBRAS_PERGAMINO", "C8", formato=FMT_PESO, negrita=True, alinear="left")
+    h.texto("A9", "Pergamino (quintales):", combinar="A9:B9", fondo=CREMA)
+    h.campo("TOTAL_QUINTALES", "C9", formato=FMT_PRECIO, negrita=True, alinear="left")
     h.texto("E6", "Total vendido:", fondo=CREMA)
     h.campo("TOTAL_MONTO", "F6", formato=FMT_L, negrita=True, alinear="right")
     h.texto("E7", "Cobrado en efectivo:", fondo=CREMA)
@@ -395,14 +399,14 @@ def reporte_ventas():
     h.campo("TOTAL_SALDO", "F8", formato=FMT_L, alinear="right")
 
     h.texto("C10", "RESUMEN POR TIPO DE CAFÉ", negrita=True, tam=12, color=CAFE)
-    h.encabezados_tabla(11, "C", ["Tipo de café", "Libras (uva)", "Quintales (perg.)", "Monto"])
+    h.encabezados_tabla(11, "C", ["Tipo de café", "Libras", "Quintales (perg.)", "Monto"])
     for fila in range(12, 15):
         for col in "CDEF":
             ws[f"{col}{fila}"].border = BORDE
     h.nombre("RESUMEN", "C12")
 
     h.texto("A16", "DETALLE DE VENTAS (no incluye ventas anuladas)", negrita=True, tam=12, color=CAFE)
-    h.encabezados_tabla(17, "A", ["Venta No.", "Fecha", "Comprador", "DNI / RTN", "Tipo de café", "Libras (uva)",
+    h.encabezados_tabla(17, "A", ["Venta No.", "Fecha", "Comprador", "DNI / RTN", "Tipo de café", "Libras",
                                   "Quintales (perg.)", "Precio (uva /lb, perg. /qq)", "Total", "Recibido", "Saldo"])
     h.nombre("DETALLE", "A18")
     h.pagina(horizontal=True, titulos="17:17")
@@ -438,30 +442,35 @@ def reporte_caja():
 def reporte_general():
     wb, h = nuevo("General")
     ws = h.ws
-    h.anchos({"A": 18, "B": 16, "C": 16, "D": 16, "E": 18, "F": 14, "G": 16, "H": 13, "I": 11, "J": 12})
+    h.anchos({"A": 18, "B": 14, "C": 14, "D": 14, "E": 14, "F": 14, "G": 15, "H": 15, "I": 11, "J": 12})
     h.encabezado_empresa("J", "REPORTE GENERAL DE COMPRAS POR DÍA")
     ws.merge_cells("A4:F4")
     h.etiqueta("G4", "Del:", alinear="right")
     h.campo("DESDE", "H4", formato=FMT_FECHA, alinear="center")
     h.etiqueta("I4", "al:", alinear="right")
     h.campo("HASTA", "J4", formato=FMT_FECHA, alinear="center")
-    # La uva en libras y el pergamino en quintales.
-    filas = [("Uva", "UVA_LB", '#,##0.00 "lb"'), ("Pergamino húmedo", "HUMEDO_QQ", '#,##0.00## "qq"'),
-             ("Pergamino seco", "SECO_QQ", '#,##0.00## "qq"')]
-    h.encabezados_tabla(6, "A", ["Tipo de café", "Comprado"])
-    for i, (texto, nombre, fmt) in enumerate(filas):
+    # Todo en libras; el pergamino además en quintales.
+    filas = [("Uva", "UVA_LB", None), ("Pergamino húmedo", "HUMEDO_LB", "HUMEDO_QQ"),
+             ("Pergamino seco", "SECO_LB", "SECO_QQ")]
+    h.encabezados_tabla(6, "A", ["Tipo de café", "Libras", "Quintales"])
+    for i, (texto, lb, qq) in enumerate(filas):
         fila = 7 + i
         h.texto(f"A{fila}", texto, negrita=True, fondo=CREMA)
-        h.campo(nombre, f"B{fila}", formato=fmt, negrita=True, alinear="right")
-        for col in "AB":
+        h.campo(lb, f"B{fila}", formato=FMT_PESO, negrita=True, alinear="right")
+        if qq:
+            h.campo(qq, f"C{fila}", formato=FMT_PRECIO, negrita=True, alinear="right")
+        for col in "ABC":
             ws[f"{col}{fila}"].border = BORDE
-    h.texto("E7", "Total pergamino (qq):", negrita=True, combinar="E7:F7", fondo=CREMA)
-    h.campo("PERGAMINO_QQ", "G7", formato=FMT_PESO, negrita=True, alinear="right")
-    h.texto("E8", "Días con compras:", combinar="E8:F8", fondo=CREMA)
-    h.campo("DIAS_COMPRA", "G8", formato="0", alinear="right")
+    h.texto("E7", "Total pergamino (lb):", negrita=True, combinar="E7:F7", fondo=CREMA)
+    h.campo("PERGAMINO_LB", "G7", formato=FMT_PESO, negrita=True, alinear="right")
+    h.texto("E8", "Total pergamino (qq):", negrita=True, combinar="E8:F8", fondo=CREMA)
+    h.campo("PERGAMINO_QQ", "G8", formato=FMT_PRECIO, negrita=True, alinear="right")
+    h.texto("E9", "Días con compras:", combinar="E9:F9", fondo=CREMA)
+    h.campo("DIAS_COMPRA", "G9", formato="0", alinear="right")
     h.texto("A11", "DETALLE POR DÍA (no incluye facturas anuladas)", negrita=True, tam=12, color=CAFE)
-    h.encabezados_tabla(12, "A", ["Fecha", "Uva (lb)", "P. húmedo (qq)", "P. seco (qq)", "Pergamino total (qq)",
-                                  "Facturas uva", "Facturas pergamino"])
+    h.encabezados_tabla(12, "A", ["Fecha", "Uva (lb)", "P. húmedo (lb)", "P. húmedo (qq)", "P. seco (lb)",
+                                  "P. seco (qq)", "Pergamino (lb)", "Pergamino (qq)", "Facturas uva",
+                                  "Facturas pergamino"])
     h.nombre("DIAS", "A13")
     h.pagina(horizontal=True, titulos="12:12")
     return wb
