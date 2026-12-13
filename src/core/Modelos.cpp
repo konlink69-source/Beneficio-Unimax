@@ -15,6 +15,11 @@ std::string numeroPeso(int tipoCafe, double libras) {
     return s;
 }
 
+double LineaFactura::librasPagadas() const {
+    const double lb = redondear(libras * (100.0 - descuento) / 100.0, 2);
+    return usaQuintales(tipoCafe) ? redondear(lb, 0) : lb;
+}
+
 std::string textoPeso(int tipoCafe, double libras) { return numeroPeso(tipoCafe, libras) + " " + abrevUnidad(tipoCafe); }
 
 std::string numeroPrecio(double precio) {

@@ -95,7 +95,7 @@ static void pruebasUnidades() {
     CHECK_EQ(textoPeso(CAFE_HUMEDO, 1250.5), std::string("12.505 qq"));
     CHECK_EQ(textoPeso(CAFE_UVA, 1250.5), std::string("1,250.50 lb"));
     // El peso de la báscula va siempre en libras (también el pergamino): 500 lb de pergamino seco
-    // con 5 lb de tara y 45 % de descuento = 272.25 lb a pagar = 2.7225 qq.
+    // con 5 lb de tara y 45 % de descuento = 272.25 lb, redondeado a 2.72 qq (272 lb) a pagar.
     CHECK_EQ(textoLibras(500), std::string("500.00 lb"));
     CHECK_EQ(numeroLibras(495), std::string("495.00"));
     {
@@ -105,7 +105,12 @@ static void pruebasUnidades() {
         l.libras = 500 - l.tara;
         l.descuento = 45;
         CHECK_EQ(textoLibras(l.bruto()), std::string("500.00 lb"));
-        CHECK_EQ(textoPeso(l.tipoCafe, l.librasPagadas()), std::string("2.7225 qq"));
+        CHECK_EQ(l.librasPagadas(), 272.0);
+        CHECK_EQ(textoPeso(l.tipoCafe, l.librasPagadas()), std::string("2.72 qq"));
+        l.tipoCafe = CAFE_UVA;  // la uva no se redondea
+        l.descuento = 0;
+        l.libras = 272.25;
+        CHECK_EQ(l.librasPagadas(), 272.25);
     }
     CHECK_EQ(textoPrecio(CAFE_SECO, 45), std::string("L 4,500.00 / qq"));
     CHECK_EQ(textoPrecio(CAFE_UVA, 8.5), std::string("L 8.50 / lb"));
@@ -187,12 +192,12 @@ static void pruebasTextoYModelos() {
     Factura f;
     f.clienteId = 1;
     f.fecha = Fecha(2026, 11, 21);
-    f.lineas.push_back({CAFE_SECO, 125.5, 0, 45.75, 0});
+    f.lineas.push_back({CAFE_SECO, 125.5, 0, 45.75, 0});  // pergamino: se pagan 126 lb (1.26 qq)
     f.lineas.push_back({CAFE_HUMEDO, 300, 40, 8.0, 0});
     f.pagado = 700000;
     recalcularFactura(f);
-    CHECK_EQ(f.total, 574163LL + 240000LL);
-    CHECK_EQ(f.saldo, 814163LL - 700000LL);
+    CHECK_EQ(f.total, 576450LL + 240000LL);
+    CHECK_EQ(f.saldo, 816450LL - 700000LL);
     CHECK_EQ(f.totalLibras, 425.5);
     CHECK(validarFactura(f).empty());
     CHECK_EQ(f.categoria, static_cast<int>(CATEGORIA_PERGAMINO));
@@ -599,7 +604,7 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     Factura f;
     f.clienteId = juan.id;
     f.fecha = hoy;
-    f.lineas.push_back({CAFE_SECO, 125.5, 0, 46.0, 0});   // 5773.00
+    f.lineas.push_back({CAFE_SECO, 125.5, 0, 46.0, 0});   // 126 lb (1.26 qq) x 46 = 5796.00
     f.lineas.push_back({CAFE_HUMEDO, 300, 40, 8.5, 0});    // 2550.00
     f.pagado = 500000;                                     // paga L 5,000.00
     f.vencimientoSaldo = hoy.sumarDias(2);
@@ -608,13 +613,13 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     CHECK(f.id > 0);
     CHECK_EQ(f.numero, 100L);
     CHECK_EQ(f.usuario, std::string("admin"));
-    CHECK_EQ(f.total, 832300LL);
-    CHECK_EQ(f.saldo, 332300LL);
+    CHECK_EQ(f.total, 834600LL);
+    CHECK_EQ(f.saldo, 334600LL);
     auto fl = repo.facturaPorId(f.id);
     CHECK(fl.has_value());
     CHECK_EQ(fl->lineas.size(), static_cast<size_t>(2));
     CHECK_EQ(fl->lineas[1].galones, 40.0);
-    CHECK_EQ(fl->total, 832300LL);
+    CHECK_EQ(fl->total, 834600LL);
     CHECK_EQ(fl->totalLibras, 425.5);
     CHECK_EQ(fl->clienteNombre, std::string("Juan Pérez"));
     CHECK(fl->vencimientoSaldo.has_value() && *fl->vencimientoSaldo == hoy.sumarDias(2));
@@ -633,7 +638,7 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
 
     // La deuda del beneficio con Juan quedó registrada.
     auto rd = repo.resumenDeudas(juan.id);
-    CHECK_EQ(rd.porPagar, 332300LL);
+    CHECK_EQ(rd.porPagar, 334600LL);
     CHECK_EQ(rd.cantPorPagar, 1);
 
     // Factura inválida (pagado mayor que total).
@@ -667,14 +672,14 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     CHECK_EQ(deudasJuan.size(), static_cast<size_t>(1));
     const long deudaFactura = deudasJuan[0].id;
     const long abono2 = repo.registrarAbono(deudaFactura, hoy, 100000, "");
-    CHECK_EQ(repo.deudaPorId(deudaFactura)->saldo, 232300LL);
+    CHECK_EQ(repo.deudaPorId(deudaFactura)->saldo, 234600LL);
 
     // No se puede anular la factura con abonos; se anula primero el abono.
     CHECK_ERROR_NEGOCIO(repo.anularFactura(f.id, "Error de peso", hoy));
     CHECK_ERROR_NEGOCIO(repo.anularDeuda(deudaFactura, hoy));
     repo.anularAbono(abono2, hoy);
     CHECK_ERROR_NEGOCIO(repo.anularAbono(abono2, hoy));
-    CHECK_EQ(repo.deudaPorId(deudaFactura)->saldo, 332300LL);
+    CHECK_EQ(repo.deudaPorId(deudaFactura)->saldo, 334600LL);
     CHECK_EQ(repo.abonos(deudaFactura).size(), static_cast<size_t>(1));
 
     // --- Venta con cobro parcial
@@ -829,7 +834,7 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     bool letras = false, anulado = false;
     for (const auto& c : doc.celdas) {
         if (c.first == "TOTAL_LETRAS")
-            letras = std::get<std::string>(c.second) == "OCHO MIL TRESCIENTOS VEINTITRÉS LEMPIRAS CON 00/100";
+            letras = std::get<std::string>(c.second) == "OCHO MIL TRESCIENTOS CUARENTA Y SEIS LEMPIRAS CON 00/100";
         if (c.first == "ESTADO") anulado = std::get<std::string>(c.second) == "ANULADO";
     }
     CHECK(letras);
@@ -900,13 +905,13 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
         CHECK_EQ(leida->lineas[0].bruto(), 500.0);
         CHECK_EQ(leida->lineas[0].libras, 495.0);          // la tara se resta primero
         CHECK_EQ(leida->lineas[0].descuento, 45.0);
-        CHECK_EQ(leida->lineas[0].librasPagadas(), 272.25);  // 495 - 45 %
-        CHECK_EQ(leida->lineas[0].librasDescontadas(), 222.75);
-        CHECK_EQ(leida->lineas[0].subtotal, 1633500LL);    // 272.25 x 60 = L 16,335.00
+        CHECK_EQ(leida->lineas[0].librasPagadas(), 272.0);  // 495 - 45 % = 272.25 -> 2.72 qq
+        CHECK_EQ(leida->lineas[0].librasDescontadas(), 223.0);
+        CHECK_EQ(leida->lineas[0].subtotal, 1632000LL);    // 2.72 qq x L 6,000 = L 16,320.00
         CHECK_EQ(leida->lineas[1].descuento, 52.0);
         CHECK_EQ(leida->lineas[1].librasPagadas(), 240.0);   // 500 - 52 %
         CHECK_EQ(leida->lineas[1].subtotal, 720000LL);     // 240 x 30 = L 7,200.00
-        CHECK_EQ(leida->total, 2353500LL);
+        CHECK_EQ(leida->total, 2352000LL);
         // Al café uva nunca se le descuenta, aunque se escriba un %.
         Factura fv;
         fv.clienteId = juan.id;
@@ -927,7 +932,7 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
         // Se cambia el % en Configuración: las facturas nuevas lo usan, las viejas no cambian.
         repo.setConfig("DescuentoSeco", "40");
         CHECK_EQ(repo.descuentoPredeterminado(CAFE_SECO), 40.0);
-        CHECK_EQ(repo.facturaPorId(fd.id)->lineas[0].subtotal, 1633500LL);
+        CHECK_EQ(repo.facturaPorId(fd.id)->lineas[0].subtotal, 1632000LL);
         repo.setConfig("DescuentoSeco", "basura");
         CHECK_EQ(repo.descuentoPredeterminado(CAFE_SECO), 45.0);  // valor raro -> el de fábrica
         repo.setConfig("DescuentoSeco", "45");
@@ -938,7 +943,7 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
         fb.clienteId = juan.id;
         fb.fecha = hoy;
         fb.lineas = {seco};
-        fb.pagado = 1000000;  // L 10,000 de L 16,335: queda saldo
+        fb.pagado = 1000000;  // L 10,000 de L 16,320: queda saldo
         repo.registrarFactura(fb);
         CHECK_EQ(repo.movimientos(hoy).size(), movsAntes + 1);
         long movPago = 0;
@@ -946,7 +951,7 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
             if (m.referencia == "Comprobante " + fb.numeroTexto()) movPago = m.id;
         CHECK(repo.facturaDeMovimiento(movPago).has_value());
         CHECK_EQ(*repo.facturaDeMovimiento(movPago), fb.id);
-        CHECK_EQ(repo.resumenDeudas(juan.id, CATEGORIA_PERGAMINO).porPagar, porPagarAntes + 633500);
+        CHECK_EQ(repo.resumenDeudas(juan.id, CATEGORIA_PERGAMINO).porPagar, porPagarAntes + 632000);
         CHECK_ERROR_NEGOCIO(repo.eliminarFactura(fb.id, ""));  // pide el motivo
         repo.eliminarFactura(fb.id, "prueba de borrado");
         CHECK(!repo.facturaPorId(fb.id).has_value());

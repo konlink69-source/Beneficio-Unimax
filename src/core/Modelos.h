@@ -61,7 +61,8 @@ struct LineaFactura {
     double quintales() const { return aQuintales(libras); }
     double bruto() const { return libras + tara; }
     // Libras que se pagan: peso neto menos el descuento. Es la base del pago.
-    double librasPagadas() const { return redondear(libras * (100.0 - descuento) / 100.0, 2); }
+    // En el pergamino se redondea a libra entera = quintales con 2 decimales (2.7225 qq -> 2.72 qq).
+    double librasPagadas() const;
     double librasDescontadas() const { return redondear(libras - librasPagadas(), 2); }
 };
 // Descuento por defecto sobre el peso neto, en %. Se cambian en Configuración.

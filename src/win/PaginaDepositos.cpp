@@ -196,6 +196,7 @@ private:
     // Libras que se pagan: las que vende menos el descuento.
     double librasPagadas() const {
         LineaFactura l;
+        l.tipoCafe = d_.tipoCafe;
         l.libras = librasActuales().value_or(0);
         l.descuento = redondear(descuentoActual().value_or(0), 2);
         return l.librasPagadas();
