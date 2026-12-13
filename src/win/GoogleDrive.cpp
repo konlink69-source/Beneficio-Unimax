@@ -268,7 +268,8 @@ void GoogleDrive::conectar(Avance& avance) {
     const ClienteGoogle c = cliente();
     if (!c.valido())
         throw std::runtime_error(
-            "Falta el \"ID de cliente de Google\". Escríbalo en Configuración → Nube (vea el manual, sección "
+            "Falta el \"ID de cliente de Google\". Haga clic en el recuadro \"Google Drive\" (abajo a la izquierda) → "
+            "Opciones avanzadas, y escríbalo ahí (vea el manual, sección "
             "\"Conectar Google Drive\").");
     ServidorLocal servidor;
     const std::string redireccion = "http://127.0.0.1:" + std::to_string(servidor.puerto());
@@ -345,7 +346,7 @@ std::string GoogleDrive::token() {
                 guardar();
             }
             throw std::runtime_error("Google retiró el permiso de esta computadora. Conecte de nuevo en "
-                                     "Configuración → Nube → Conectar con Google Drive.");
+                                     "el recuadro \"Google Drive\" (abajo a la izquierda) → Conectar con Google Drive.");
         }
     }
     if (!r.ok()) fallaGoogle("renovar el permiso", r);

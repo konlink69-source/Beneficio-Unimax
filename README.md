@@ -218,29 +218,45 @@ La impresora elegida es de cada computadora; el resto de la configuración viaja
 #### Preparar Google Drive (una sola vez)
 
 Google exige que el programa esté registrado como "aplicación" en una cuenta de Google Cloud (es gratis).
-Esto se hace **una sola vez** y sirve para todas las computadoras:
+Esto se hace **una sola vez** y sirve para todas las computadoras. Google cambia estas pantallas a menudo:
+si un nombre no coincide exactamente, busque el más parecido.
 
-1. Entre a <https://console.cloud.google.com/> con su cuenta de Google y cree un proyecto (por ejemplo
-   *Beneficio Unimax*).
+1. Entre a <https://console.cloud.google.com/> con la cuenta de Google del beneficio y cree un proyecto
+   (por ejemplo *Beneficio Unimax*).
 2. Menú **APIs y servicios → Biblioteca**: busque **Google Drive API** y presione **Habilitar**.
-3. **APIs y servicios → Pantalla de consentimiento de OAuth** (o *Google Auth Platform*): tipo **Externo**,
-   nombre *Beneficio Unimax*, su correo como contacto. En *Permisos* (scopes) agregue
-   `https://www.googleapis.com/auth/drive.file` (con ese permiso el programa solo ve los archivos que él mismo
-   crea, no el resto de su Drive). En **Público / Estado de publicación** presione **Publicar la aplicación**
-   ("En producción"). Si la deja "En prueba", Google desconecta las computadoras cada 7 días.
-4. **APIs y servicios → Credenciales → Crear credenciales → ID de cliente de OAuth**, tipo
-   **Aplicación de escritorio**. Copie el **ID de cliente** y el **Secreto del cliente**.
-5. Póngalos en el programa, de una de estas dos formas:
-   - **En el programa:** *Nube → Google Drive...* → escriba el ID y el secreto → *Guardar estos datos* →
-     *Conectar con Google Drive*. Hay que escribirlos en cada computadora nueva.
-   - **Incluidos en la descarga** (recomendado): en GitHub, *Settings → Secrets and variables → Actions*, cree
-     los secretos `BU_GOOGLE_CLIENT_ID` y `BU_GOOGLE_CLIENT_SECRET`. Desde la siguiente versión, el programa los
-     trae incluidos y en las computadoras nuevas solo hay que elegir la cuenta de Google.
-6. Al conectar, Google puede mostrar *"Google no verificó esta app"*: es su propia aplicación; presione
-   *Configuración avanzada → Ir a Beneficio Unimax* y luego **Permitir**.
+3. Menú **Google Auth Platform** (antes se llamaba *Pantalla de consentimiento de OAuth*). Si es la primera vez,
+   presione **Comenzar** y llene:
+   - **Nombre de la app:** Beneficio Unimax.
+   - **Correo electrónico de asistencia al usuario:** su correo.
+   - **Público:** **Externo**.
+   - **Información de contacto:** su correo. Acepte la política y presione **Crear**.
+4. **Google Auth Platform → Desarrollo de la marca** (*Branding*). Google pide esto para poder publicar:
+   - **Página principal de la aplicación:** `https://github.com/konlink69-source/Beneficio-Unimax`
+   - **Vínculo a la política de privacidad:** `https://github.com/konlink69-source/Beneficio-Unimax/blob/ccr-44c4d04c-iznth3/PRIVACIDAD.md`
+   - **No suba un logotipo**: con logotipo Google exige una revisión que tarda semanas.
+   - Presione **Guardar**.
+5. **Google Auth Platform → Acceso a los datos** (*Data access*) → **Agregar o quitar permisos**: escriba
+   `https://www.googleapis.com/auth/drive.file` en "Agregar permisos manualmente", presione **Agregar a la tabla**,
+   **Actualizar** y **Guardar**. Con este permiso el programa solo ve los archivos que él mismo crea, no el resto
+   de su Drive.
+6. **Google Auth Platform → Público** (*Audience*): en **Estado de publicación** presione **Publicar app** y
+   confirme. Debe quedar **"En producción"**. Si queda "Prueba", Google desconecta las computadoras cada 7 días.
+   (Si el botón está gris, falta algo del paso 3 o 4: pase el ratón encima y le dice qué.)
+7. **Google Auth Platform → Clientes** → **Crear cliente**, tipo **App de escritorio**, nombre *Beneficio Unimax*
+   → **Crear**. Copie el **ID de cliente** y el **Secreto del cliente** (guárdelos en un lugar seguro).
+8. Póngalos en el programa, de una de estas dos formas:
+   - **En el programa:** haga clic en el recuadro **Google Drive** (abajo a la izquierda) → **Opciones avanzadas**
+     → escriba el ID y el secreto → **Guardar estos datos** → **Conectar con Google Drive**. Hay que hacerlo en
+     cada computadora nueva.
+   - **Incluidos en la descarga:** en GitHub, *Settings → Secrets and variables → Actions*, cree los secretos
+     `BU_GOOGLE_CLIENT_ID` y `BU_GOOGLE_CLIENT_SECRET`. Desde la siguiente versión el programa los trae incluidos
+     y en las computadoras nuevas solo hay que elegir la cuenta de Google.
+9. Al conectar se abre el navegador. Elija la cuenta del beneficio. Si Google muestra *"Google no verificó esta
+   app"*, es su propia aplicación: presione **Configuración avanzada → Ir a Beneficio Unimax** y luego
+   **Continuar / Permitir**.
 
 El permiso queda guardado en cada computadora, cifrado con la cuenta de Windows. Para quitarlo:
-*Nube → Google Drive... → Desconectar* (pide contraseña de administrador).
+recuadro **Google Drive** (abajo a la izquierda) → **Desconectar** (pide contraseña de administrador).
 
 ---
 
@@ -334,7 +350,7 @@ página de *Releases* debe ser pública. Hay dos formas:
 
 **Google Drive: "Google retiró el permiso de esta computadora".** Pasa si la aplicación de Google quedó
 "En prueba" (vence a los 7 días) o si se quitó el acceso en la cuenta de Google. Publique la aplicación
-(sección 6.1, paso 3) y conecte de nuevo en *Nube → Google Drive...*.
+(sección 6.1, paso 6) y conecte de nuevo desde el recuadro **Google Drive** (abajo a la izquierda).
 
 **Dice "SOLO CONSULTA" pero el programa no está abierto en la otra computadora.** Si la otra se apagó sin
 cerrar el programa, espere 20 minutos y vuelva a abrirlo. El aviso dice qué computadora y desde qué hora.

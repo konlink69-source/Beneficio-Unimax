@@ -1132,7 +1132,7 @@ void Nube::dialogoNube(HWND padre) {
 
 void Nube::dialogoRespaldos(HWND padre) {
     if (!conectada()) {
-        mostrarAviso(padre, "Primero conecte esta computadora con Google Drive (menú Nube → Google Drive...).");
+        mostrarAviso(padre, "Primero conecte esta computadora con Google Drive (haga clic en el recuadro \"Google Drive\", abajo a la izquierda).");
         return;
     }
     DialogoRespaldos d;
