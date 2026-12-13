@@ -57,6 +57,7 @@
 #define IDM_NUBE_RESPALDOS 40013
 #define IDM_NUBE_CONFIGURAR 40014
 #define IDM_ACTUALIZAR 40015
+#define IDM_PRACTICA 40016
 
 // ---------------------------------------------------------------- Plantillas de Excel incluidas en el .exe
 #define IDR_PLT_FACTURA 300
@@ -131,6 +132,7 @@
 #define IDC_H_EXCEL 1114
 #define IDC_H_PERIODO 1115
 #define IDC_H_LBL_A 1116
+#define IDC_H_BORRAR 1117
 
 // ---------------------------------------------------------------- Clientes
 #define IDC_C_NOMBRE 1201

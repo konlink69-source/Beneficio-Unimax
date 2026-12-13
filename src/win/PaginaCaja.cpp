@@ -255,7 +255,14 @@ private:
     void eliminar() {
         const long id = static_cast<long>(lvDatoSeleccionado(h_, IDC_K_LISTA, 0));
         if (!id) {
-            mostrarAviso(h_, "Seleccione el movimiento manual que desea eliminar.");
+            mostrarAviso(h_, "Seleccione en la lista el movimiento que desea eliminar.");
+            return;
+        }
+        // Pago de un comprobante: se borra el comprobante completo (si no, la caja y la factura no cuadran).
+        std::optional<long> factura;
+        intentar(h_, [&] { factura = repo().facturaDeMovimiento(id); });
+        if (factura) {
+            if (borrarComprobante(h_, *factura)) cargar(false);
             return;
         }
         if (!confirmar(h_, "¿Eliminar el movimiento seleccionado?")) return;

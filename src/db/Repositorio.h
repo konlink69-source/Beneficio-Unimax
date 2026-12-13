@@ -107,6 +107,11 @@ public:
     // Café en bodega hasta la fecha: compras menos ventas (sin anuladas).
     Inventario inventario(const Fecha& hasta);
     void anularFactura(long id, const std::string& motivo, const Fecha& hoy);
+    // Borra el comprobante por completo (con su pago en caja, su deuda y su venta de depósito).
+    // Solo si la caja de esos días sigue abierta y su saldo no tiene abonos.
+    void eliminarFactura(long id, const std::string& motivo);
+    // Comprobante que generó un movimiento de caja (pago o anulación), si lo hay.
+    std::optional<long> facturaDeMovimiento(long movimientoId);
 
     // ------------------------------------------------ Depósitos (café guardado del productor)
     long siguienteNumeroDeposito();
@@ -155,6 +160,9 @@ public:
     void reabrirCaja(const Fecha& f);
     long registrarMovimientoManual(const Fecha& f, TipoMovimiento tipo, Centavos monto, const std::string& concepto);
     void eliminarMovimientoManual(long id);
+    // Modo práctica: deja la base sin movimientos (sin clientes, facturas, caja, deudas, depósitos,
+    // precios ni bitácora). Se conservan los usuarios y la configuración. Solo para la copia de práctica.
+    void vaciarParaPractica();
     // Primer día anterior a "hoy" con movimientos y sin cierre.
     std::optional<Fecha> diaSinCerrar(const Fecha& hoy);
 

@@ -97,6 +97,8 @@ private:
 std::unique_ptr<Pagina> crearPaginaInicio();
 std::unique_ptr<Pagina> crearPaginaFactura();
 std::unique_ptr<Pagina> crearPaginaFacturas();
+// Pregunta, pide contraseña de administrador y el motivo, y borra el comprobante. true si se borró.
+bool borrarComprobante(HWND h, long facturaId);
 std::unique_ptr<Pagina> crearPaginaClientes();
 std::unique_ptr<Pagina> crearPaginaPrecios();
 std::unique_ptr<Pagina> crearPaginaDeudas();

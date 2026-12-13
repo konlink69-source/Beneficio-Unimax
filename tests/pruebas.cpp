@@ -903,7 +903,33 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
         repo.setConfig("DescuentoSeco", "basura");
         CHECK_EQ(repo.descuentoPredeterminado(CAFE_SECO), 45.0);  // valor raro -> el de fábrica
         repo.setConfig("DescuentoSeco", "45");
-        repo.anularFactura(fd.id, "prueba de descuento", hoy);
+        // Borrar un comprobante: desaparece con su saldo en Deudas y su pago en la caja.
+        const auto movsAntes = repo.movimientos(hoy).size();
+        const Centavos porPagarAntes = repo.resumenDeudas(juan.id, CATEGORIA_PERGAMINO).porPagar;
+        Factura fb;
+        fb.clienteId = juan.id;
+        fb.fecha = hoy;
+        fb.lineas = {seco};
+        fb.pagado = 1000000;  // L 10,000 de L 16,335: queda saldo
+        repo.registrarFactura(fb);
+        CHECK_EQ(repo.movimientos(hoy).size(), movsAntes + 1);
+        long movPago = 0;
+        for (const auto& m : repo.movimientos(hoy))
+            if (m.referencia == "Comprobante " + fb.numeroTexto()) movPago = m.id;
+        CHECK(repo.facturaDeMovimiento(movPago).has_value());
+        CHECK_EQ(*repo.facturaDeMovimiento(movPago), fb.id);
+        CHECK_EQ(repo.resumenDeudas(juan.id, CATEGORIA_PERGAMINO).porPagar, porPagarAntes + 633500);
+        CHECK_ERROR_NEGOCIO(repo.eliminarFactura(fb.id, ""));  // pide el motivo
+        repo.eliminarFactura(fb.id, "prueba de borrado");
+        CHECK(!repo.facturaPorId(fb.id).has_value());
+        CHECK_EQ(repo.resumenDeudas(juan.id, CATEGORIA_PERGAMINO).porPagar, porPagarAntes);
+        CHECK_EQ(repo.movimientos(hoy).size(), movsAntes);
+        bool anotado = false;
+        for (const auto& b : repo.bitacora(hoy, hoy))
+            if (b.accion.rfind("Borró el comprobante " + fb.numeroTexto(), 0) == 0) anotado = true;
+        CHECK(anotado);
+        repo.eliminarFactura(fd.id, "prueba de descuento");
+        CHECK(!repo.facturaPorId(fd.id).has_value());
     }
     const auto diasCompra = resumirPorDia(repo.detalleCompras(hoy, hoy));
     CHECK_EQ(diasCompra.size(), static_cast<size_t>(1));
@@ -974,6 +1000,16 @@ static void pruebasDepositos(db::Conexion& con, db::Dialecto dialecto) {
     CHECK_EQ(inv.enDeposito[CAFE_SECO], 2990.0);
     CHECK_EQ(inv.existencia(CAFE_SECO), 0.0);
     CHECK_EQ(repo.depositos(true).size(), static_cast<size_t>(1));
+
+    {
+        // Si se borra la factura de una venta del depósito, el café vuelve al depósito y el pago a la caja.
+        const auto movs = repo.movimientos(hoy).size();
+        const long fx = repo.liquidarDeposito(idD, hoy, 500, 60, 100000, std::nullopt, "");
+        CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 2490.0);
+        repo.eliminarFactura(fx, "venta equivocada");
+        CHECK_EQ(repo.depositoPorId(idD)->librasPendientes(), 2990.0);
+        CHECK_EQ(repo.movimientos(hoy).size(), movs);
+    }
 
     // Vender una parte: factura normal P- con el precio que se escriba, pago desde la caja.
     // Pergamino seco: se paga el peso menos el 45 % (1000 lb -> 550 lb x L 60 = L 33,000.00).
@@ -1361,6 +1397,35 @@ static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
     con.soloLectura = false;
     CHECK(repo.bitacora(hoy, hoy).front().accion != "no se guarda");
     repo.usarUsuario("admin");
+
+    // Modo práctica: la copia queda vacía, pero conserva usuarios y configuración, y se puede trabajar en ella.
+    const auto usuariosAntes = repo.usuarios().size();
+    const std::string empresaAntes = repo.config("EmpresaNombre");
+    CHECK(!repo.clientes(true).empty());
+    repo.vaciarParaPractica();
+    CHECK(repo.clientes(true).empty());
+    CHECK(repo.movimientos(hoy).empty());
+    CHECK(repo.facturas(Fecha(2000, 1, 1), hoy).empty());
+    CHECK(repo.depositos(false).empty());
+    CHECK(repo.bitacora(hoy, hoy).empty());
+    CHECK_EQ(repo.resumenDeudas(0).porPagar, 0LL);
+    CHECK_EQ(repo.usuarios().size(), usuariosAntes);
+    CHECK_EQ(repo.config("EmpresaNombre"), empresaAntes);
+    {
+        Cliente pc;
+        pc.nombre = "Cliente de práctica";
+        pc.dni = "0801-2000-00001";
+        repo.guardarCliente(pc);
+        Factura pf;
+        pf.clienteId = pc.id;
+        pf.fecha = hoy;
+        LineaFactura pl{CAFE_SECO, 100, 0, 50, 0};
+        pl.descuento = 45;
+        pf.lineas = {pl};
+        pf.pagado = 0;
+        repo.registrarFactura(pf);
+        CHECK_EQ(pf.total, 275000LL);  // 55 lb x 50
+    }
 }
 
 static int ejecutarPruebasBD() {

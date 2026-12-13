@@ -885,6 +885,63 @@ void Repositorio::anularFactura(long id, const std::string& motivo, const Fecha&
     tx.confirmar();
 }
 
+void Repositorio::eliminarFactura(long id, const std::string& motivo) {
+    const auto f = facturaPorId(id);
+    if (!f) throw ErrorNegocio("El comprobante no existe.");
+    if (recortar(motivo).empty()) throw ErrorNegocio("Escriba por qué se borra el comprobante.");
+    const auto d = deudaDeComprobante("FacturaId", id);
+    if (d) {
+        auto a = c_.preparar("SELECT COUNT(*) FROM Abonos WHERE DeudaId = ?");
+        a.pEntero(d->id).ejecutar();
+        if (a.siguiente() && a.entero(1) > 0)
+            throw ErrorNegocio("El saldo de este comprobante tiene abonos registrados (aunque estén anulados). "
+                               "No se puede borrar; puede anularlo.");
+    }
+    // Movimientos de caja del comprobante: su pago y, si se anuló, la devolución.
+    const std::string ref = "Comprobante " + f->numeroTexto();
+    std::vector<std::pair<long, Fecha>> movs;
+    {
+        auto s = c_.preparar("SELECT Id, Fecha FROM MovimientosCaja WHERE Referencia = ? AND Origen IN ('COMPRA', 'ANULACION')");
+        s.pTexto(ref).ejecutar();
+        while (s.siguiente()) movs.emplace_back(s.entero(1), s.fecha(2).value_or(Fecha()));
+    }
+    for (const auto& m : movs) exigirCajaAbierta(m.second, "borrar el comprobante");
+
+    db::Transaccion tx(c_);
+    for (const auto& m : movs) c_.preparar("DELETE FROM MovimientosCaja WHERE Id = ?").pEntero(m.first).ejecutar();
+    if (d) c_.preparar("DELETE FROM Deudas WHERE Id = ?").pEntero(d->id).ejecutar();
+    // Si venía de un depósito, el café vuelve al depósito.
+    c_.preparar("DELETE FROM LiquidacionesDeposito WHERE FacturaId = ?").pEntero(id).ejecutar();
+    c_.preparar("DELETE FROM FacturaDetalle WHERE FacturaId = ?").pEntero(id).ejecutar();
+    c_.preparar("DELETE FROM Facturas WHERE Id = ?").pEntero(id).ejecutar();
+    std::string detalle = "Motivo: " + recortar(motivo) + ". Era del " + f->fecha.texto() + ", total " +
+                          formatoLempiras(f->total) + ", pagado " + formatoLempiras(f->pagado) +
+                          (f->anulada ? " (ya estaba anulado)" : "") + ". Líneas:";
+    for (const auto& l : f->lineas)
+        detalle += std::string(" ") + nombreTipoCafe(l.tipoCafe) + " " + formatoDecimal(l.libras, 2) + " lb a L " +
+                   formatoDecimal(l.precioLibra, 4) + ";";
+    anotar("Compra", "Borró el comprobante " + f->numeroTexto() + " de " + f->clienteNombre, detalle);
+    tx.confirmar();
+}
+
+std::optional<long> Repositorio::facturaDeMovimiento(long movimientoId) {
+    auto s = c_.preparar("SELECT Origen, Referencia FROM MovimientosCaja WHERE Id = ?");
+    s.pEntero(movimientoId).ejecutar();
+    if (!s.siguiente()) return std::nullopt;
+    const std::string origen = s.texto(1), ref = s.texto(2);
+    const std::string pre = "Comprobante ";
+    if ((origen != "COMPRA" && origen != "ANULACION") || ref.rfind(pre, 0) != 0 || ref.size() < pre.size() + 3)
+        return std::nullopt;
+    const std::string num = ref.substr(pre.size());  // "P-000123"
+    const int categoria = num[0] == 'U' ? CATEGORIA_UVA : num[0] == 'P' ? CATEGORIA_PERGAMINO : 0;
+    if (!categoria || num[1] != '-') return std::nullopt;
+    const long numero = std::strtol(num.c_str() + 2, nullptr, 10);
+    auto f = c_.preparar("SELECT Id FROM Facturas WHERE Categoria = ? AND Numero = ?");
+    f.pEntero(categoria).pEntero(numero).ejecutar();
+    if (!f.siguiente()) return std::nullopt;
+    return f.entero(1);
+}
+
 // ================================================================ Ventas
 long Repositorio::siguienteNumeroVenta() {
     auto s = c_.preparar("SELECT MAX(Numero) FROM Ventas");
@@ -1489,6 +1546,14 @@ void Repositorio::eliminarMovimientoManual(long id) {
     exigirCajaAbierta(f, "eliminar el movimiento");
     c_.preparar("DELETE FROM MovimientosCaja WHERE Id = ?").pEntero(id).ejecutar();
     anotar("Caja", "Borró un movimiento de caja de " + formatoLempiras(monto), concepto + " (" + f.texto() + ")");
+}
+
+void Repositorio::vaciarParaPractica() {
+    db::Transaccion tx(c_);
+    for (const char* t : {"LiquidacionesDeposito", "Abonos", "Deudas", "FacturaDetalle", "Facturas", "Ventas", "Depositos",
+                          "MovimientosCaja", "AperturasCaja", "CierresCaja", "PreciosDia", "Clientes", "Bitacora"})
+        c_.ejecutar(std::string("DELETE FROM ") + t);
+    tx.confirmar();
 }
 
 std::optional<Fecha> Repositorio::diaSinCerrar(const Fecha& hoy) {

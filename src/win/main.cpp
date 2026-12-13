@@ -59,6 +59,9 @@ constexpr int ZONA_NUBE = 101;
 constexpr int ZONA_CAJA = 102;
 constexpr int ZONA_CONSULTA = 103;
 constexpr int ZONA_BITACORA = 104;
+constexpr int ZONA_PRACTICA = 105;
+// Color de la barra de arriba en el modo práctica (para que no se confunda con los datos reales).
+constexpr COLORREF COLOR_PRACTICA = RGB(31, 78, 121);
 
 // Convierte píxeles de diseño (a 96 ppp) a píxeles de la pantalla.
 int escala(int valor) {
@@ -225,7 +228,7 @@ void pintarMarco(HWND h, HDC dc) {
 
     // ---- Barra superior café
     RECT rb{0, 0, r.right, barra};
-    FillRect(dc, &rb, tema::pincel(tema::CAFE));
+    FillRect(dc, &rb, tema::pincel(App::instancia().enPractica() ? COLOR_PRACTICA : tema::CAFE));
     if (g.compacto) {
         // Solo el ícono del programa.
         const int lado = std::min(barra - escala(20), menu - escala(20));
@@ -289,8 +292,10 @@ void pintarMarco(HWND h, HDC dc) {
         x -= chip(dc, x, cy, std::string(App::instancia().saldoCaja() < 0 ? "Caja en negativo: " : "Caja baja: ") +
                                 formatoLempiras(App::instancia().saldoCaja()), tema::ROJO, RGB(255, 255, 255),
                   ZONA_CAJA) + escala(8);
-    if (Nube::instancia().soloConsulta())
+    if (Nube::instancia().soloConsulta() && !App::instancia().enPractica())
         x -= chip(dc, x, cy, "SOLO CONSULTA", tema::AMBAR, RGB(255, 255, 255), ZONA_CONSULTA) + escala(8);
+    if (App::instancia().enPractica())
+        x -= chip(dc, x, cy, "MODO PRÁCTICA  ·  Salir", RGB(255, 214, 102), RGB(40, 40, 40), ZONA_PRACTICA) + escala(8);
 
     // ---- Menú lateral
     RECT rm{0, barra, menu, r.bottom};
@@ -589,6 +594,11 @@ bool hayTrabajoSinGuardar() {
 void cerrarPrograma(HWND h) {
     if (hayTrabajoSinGuardar() && !confirmar(h, "Hay un comprobante a medio llenar que no se ha guardado.\n\n¿Salir de todas formas?"))
         return;
+    // Al cerrar se vuelve a los datos reales (para el respaldo, Google Drive y la próxima vez que se abra).
+    if (App::instancia().enPractica()) {
+        std::string error;
+        if (!App::instancia().salirPractica(error)) mostrarError(h, error);
+    }
     if (!g.datosGuardados) {
         if (!Nube::instancia().soloConsulta()) repo().anotar("Acceso", "Salió del programa");
         App::instancia().respaldoAutomatico();
@@ -600,8 +610,80 @@ void cerrarPrograma(HWND h) {
 
 void actualizarTitulo(HWND h) {
     std::wstring t = L"Beneficio Unimax - Contabilidad de compra de café";
-    if (Nube::instancia().soloConsulta()) t += L"   [SOLO CONSULTA]";
+    if (App::instancia().enPractica()) t += L"   [MODO PRÁCTICA: nada de esto cuenta]";
+    else if (Nube::instancia().soloConsulta()) t += L"   [SOLO CONSULTA]";
     SetWindowTextW(h, t.c_str());
+}
+
+// Vuelve a crear todas las pantallas (al cambiar entre datos reales y práctica no debe quedar
+// nada escrito o elegido de los otros datos).
+void recrearPaginas(HWND h) {
+    for (auto& p : g.paginas)
+        if (p) {
+            DestroyWindow(p->hwnd());
+            p.reset();
+        }
+    g.actual = -1;
+    if (!crearContenido(h)) {
+        mostrarError(h, "No se pudieron crear las ventanas del programa. Ciérrelo y vuelva a abrirlo.");
+        return;
+    }
+    ubicarPaginas(h);
+    mostrarPagina(PAG_INICIO);
+    actualizarTitulo(h);
+    InvalidateRect(h, nullptr, TRUE);
+}
+
+void alternarPractica(HWND h) {
+    App& app = App::instancia();
+    if (hayTrabajoSinGuardar()) {
+        mostrarAviso(h, "Hay un comprobante a medio llenar. Guárdelo o límpielo antes de cambiar de modo.");
+        return;
+    }
+    std::string error;
+    if (app.enPractica()) {
+        if (!confirmar(h, "¿Salir del modo práctica y volver a los datos reales?\n\nLo que hizo en la práctica no se pasa "
+                          "a los datos reales. Queda guardado aparte por si quiere seguir practicando después."))
+            return;
+        if (!app.salirPractica(error)) mostrarError(h, error);
+        recrearPaginas(h);
+        mostrarInfo(h, "Volvió a los datos reales.");
+        return;
+    }
+    const std::string explicacion =
+        "MODO PRÁCTICA\n\nSirve para probar el programa sin tocar los datos reales: puede hacer comprobantes, "
+        "ventas, depósitos, movimientos de caja, imprimir y borrar lo que quiera. Nada de eso cuenta en la caja, "
+        "las deudas ni los reportes reales, y no se sube a Google Drive.\n\nLa práctica empieza vacía (sin "
+        "clientes ni facturas); se conservan los usuarios y la configuración. La barra de arriba se pone AZUL "
+        "mientras esté practicando.";
+    bool deNuevo = true;
+    if (app.hayPracticaGuardada()) {
+        const int r = MessageBoxW(h, W(explicacion + "\n\nYa hay una práctica guardada.\n\n"
+                                                     "Sí = seguir con la práctica anterior\nNo = empezar de nuevo (vacía)\n"
+                                                     "Cancelar = no entrar").c_str(),
+                                  L"Modo práctica", MB_YESNOCANCEL | MB_ICONQUESTION);
+        if (r == IDCANCEL) return;
+        deNuevo = r == IDNO;
+    } else if (!confirmar(h, explicacion + "\n\n¿Entrar al modo práctica?")) {
+        return;
+    }
+    {
+        CursorEspera espera;
+        if (!app.entrarPractica(deNuevo, error)) {
+            mostrarError(h, error);
+            recrearPaginas(h);
+            return;
+        }
+    }
+    recrearPaginas(h);
+    // Sin caja abierta no se pueden registrar pagos: se ofrece abrirla como en un día normal.
+    bool pedir = false;
+    intentar(h, [&] {
+        const ResumenCaja r = repo().resumenCaja(Fecha::hoy());
+        pedir = !r.apertura && !r.cierre && !r.bloqueada;
+    });
+    if (pedir) dialogoApertura(h);
+    if (g.actual >= 0) mostrarPagina(g.actual);
 }
 
 LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
@@ -620,7 +702,7 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_TIMER:
             if (wp == TEMPORIZADOR_NUBE) {
-                Nube::instancia().cadaMinuto();
+                if (!App::instancia().enPractica()) Nube::instancia().cadaMinuto();
                 repintarMarco(h);
             }
             return 0;
@@ -687,13 +769,20 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 const int z = zona.second;
                 if (z >= 0 && z < NUM_PAGINAS) mostrarPagina(z);
                 else if (z == ZONA_USUARIO) abrirMenuUsuario(h, zona.first);
-                else if (z == ZONA_NUBE) Nube::instancia().dialogoNube(h);
+                else if (z == ZONA_NUBE) {
+                    if (App::instancia().enPractica())
+                        mostrarInfo(h, "En el modo práctica no se usa Google Drive. Salga de la práctica primero.");
+                    else
+                        Nube::instancia().dialogoNube(h);
+                }
                 else if (z == ZONA_CAJA) mostrarPagina(PAG_CAJA);
                 else if (z == ZONA_BITACORA) {
                     // Solo los administradores (o con su contraseña) ven lo que hizo cada persona.
                     if (App::instancia().usuario().esAdministrador() || autorizar(h, "ver la bitácora"))
                         mostrarPagina(PAG_BITACORA);
                 }
+                else if (z == ZONA_PRACTICA)
+                    alternarPractica(h);
                 else if (z == ZONA_CONSULTA)
                     mostrarInfo(h, "Este equipo está en SOLO CONSULTA: " + Nube::instancia().motivoSoloConsulta() + ".");
                 break;
@@ -711,6 +800,9 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 case IDM_RESPALDAR:
                     App::instancia().respaldar(h);
                     return 0;
+                case IDM_PRACTICA:
+                    alternarPractica(h);
+                    return 0;
                 case IDM_CARPETA:
                     abrirCarpeta(App::instancia().rutas().datos);
                     return 0;
@@ -727,6 +819,11 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     dialogoUsuarios(h);
                     return 0;
                 case IDM_CERRAR_SESION:
+                    if (App::instancia().enPractica()) {
+                        std::string error;
+                        if (!App::instancia().salirPractica(error)) mostrarError(h, error);
+                        recrearPaginas(h);
+                    }
                     if (!Nube::instancia().soloConsulta()) repo().anotar("Acceso", "Cerró su sesión");
                     ShowWindow(h, SW_HIDE);
                     if (!iniciarSesion(nullptr)) {
@@ -751,12 +848,24 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     cerrarPrograma(h);
                     return 0;
                 case IDM_NUBE_SINCRONIZAR:
+                    if (App::instancia().enPractica()) {
+                        mostrarInfo(h, "En el modo práctica no se usa Google Drive. Salga de la práctica primero.");
+                        return 0;
+                    }
                     Nube::instancia().sincronizarAhora(h);
                     return 0;
                 case IDM_NUBE_RESPALDOS:
+                    if (App::instancia().enPractica()) {
+                        mostrarInfo(h, "En el modo práctica no se usa Google Drive. Salga de la práctica primero.");
+                        return 0;
+                    }
                     Nube::instancia().dialogoRespaldos(h);
                     return 0;
                 case IDM_NUBE_CONFIGURAR:
+                    if (App::instancia().enPractica()) {
+                        mostrarInfo(h, "En el modo práctica no se usa Google Drive. Salga de la práctica primero.");
+                        return 0;
+                    }
                     Nube::instancia().dialogoNube(h);
                     actualizarTitulo(h);
                     return 0;

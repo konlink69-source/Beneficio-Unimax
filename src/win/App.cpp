@@ -178,9 +178,77 @@ void App::abrirBaseDatos() {
     repo_->asegurarUsuarioMaestro(bytesAleatorios(16));
     repo_->usarEquipo(nombreEquipo());
     if (usuario_.id) repo_->usarUsuario(usuario_.usuario);
+    if (practica_) return;  // la práctica no se sube a Google Drive y siempre se puede escribir
     // Cada cambio se anota para subirlo a Google Drive.
     conexion_.alModificar = [] { Nube::instancia().marcarCambio(); };
     if (usuario_.id) aplicarSoloConsulta();
+}
+
+std::wstring App::archivoPractica() const { return rutas_.datos + L"\\Práctica\\BeneficioUnimax_practica.accdb"; }
+
+bool App::hayPracticaGuardada() const { return existeArchivo(archivoPractica()); }
+
+bool App::entrarPractica(bool deNuevo, std::string& error) {
+    if (practica_) return true;
+    const std::wstring carpeta = carpetaDe(archivoPractica());
+    crearCarpetas(carpeta);
+    if (deNuevo || !hayPracticaGuardada()) {
+        // Copia de los datos actuales, vaciada: quedan los usuarios (mismas contraseñas) y la configuración.
+        const std::wstring nuevo = archivoPractica() + L".nuevo";
+        if (!instantanea(nuevo)) {
+            error = "No se pudo preparar la copia de práctica (código " + std::to_string(GetLastError()) + ").";
+            return false;
+        }
+        try {
+            db::Conexion c;
+            c.abrir(db::cadenaConexionAccess(U(nuevo)));
+            db::crearEsquema(c, db::Dialecto::Access);
+            Repositorio(c, db::Dialecto::Access).vaciarParaPractica();
+            c.cerrar();
+        } catch (const std::exception& e) {
+            DeleteFileW(nuevo.c_str());
+            error = std::string("No se pudo preparar la copia de práctica: ") + e.what();
+            return false;
+        }
+        if (!MoveFileExW(nuevo.c_str(), archivoPractica().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
+            DeleteFileW(nuevo.c_str());
+            error = "No se pudo guardar la copia de práctica (código " + std::to_string(GetLastError()) + ").";
+            return false;
+        }
+    }
+    if (repo_ && !Nube::instancia().soloConsulta()) repo_->anotar("Práctica", "Entró al modo práctica");
+    conexion_.cerrar();
+    baseReal_ = baseAbierta_;
+    documentosReal_ = rutas_.documentos;
+    baseAbierta_ = archivoPractica();
+    rutas_.documentos = carpeta + L"\\Documentos";
+    crearCarpetas(rutas_.documentos);
+    practica_ = true;
+    try {
+        abrirBaseDatos();
+    } catch (const std::exception& e) {
+        error = std::string("No se pudo abrir la copia de práctica: ") + e.what();
+        std::string e2;
+        salirPractica(e2);
+        return false;
+    }
+    return true;
+}
+
+bool App::salirPractica(std::string& error) {
+    if (!practica_) return true;
+    conexion_.cerrar();
+    baseAbierta_ = baseReal_;
+    rutas_.documentos = documentosReal_;
+    practica_ = false;
+    try {
+        abrirBaseDatos();
+    } catch (const std::exception& e) {
+        error = std::string("No se pudo volver a abrir los datos reales: ") + e.what();
+        return false;
+    }
+    if (!Nube::instancia().soloConsulta()) repo_->anotar("Práctica", "Salió del modo práctica");
+    return true;
 }
 
 void App::aplicarSoloConsulta() {
@@ -200,6 +268,10 @@ void App::establecerUsuario(const Usuario& u) {
 }
 
 bool App::reemplazarBase(const std::wstring& nuevo, const std::wstring& copiaAnterior, std::string& error) {
+    if (practica_) {
+        error = "Está en el modo práctica. Salga de la práctica y vuelva a intentarlo.";
+        return false;
+    }
     conexion_.cerrar();
     crearCarpetas(carpetaDe(copiaAnterior));
     bool ok = MoveFileExW(baseAbierta_.c_str(), copiaAnterior.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED) != 0;
@@ -237,6 +309,9 @@ bool App::reemplazarBase(const std::wstring& nuevo, const std::wstring& copiaAnt
 bool App::instantanea(const std::wstring& destino) {
     // Solo se cierra y se vuelve a abrir la conexión: el repositorio sigue siendo el mismo objeto
     // (puede haber funciones esperando en una ventana que lo usan).
+    // En la práctica los datos reales están cerrados: se copian tal cual (Google Drive y respaldos
+    // siempre llevan los datos reales, nunca los de práctica).
+    if (practica_) return CopyFileW(baseReal_.c_str(), destino.c_str(), FALSE) != 0;
     const bool soloLectura = conexion_.soloLectura;
     const std::string mensaje = conexion_.mensajeSoloLectura;
     auto aviso = conexion_.alModificar;

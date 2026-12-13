@@ -110,6 +110,10 @@ public:
             case IDC_H_ANULAR:
                 anular();
                 return true;
+            case IDC_H_BORRAR:
+                if (const long f = seleccionada())
+                    if (borrarComprobante(h_, f)) buscar();
+                return true;
             default:
                 return false;
         }
@@ -327,5 +331,24 @@ private:
 }  // namespace
 
 std::unique_ptr<Pagina> crearPaginaFacturas() { return std::make_unique<PaginaFacturas>(); }
+
+bool borrarComprobante(HWND h, long id) {
+    std::optional<Factura> f;
+    if (!intentar(h, [&] { f = repo().facturaPorId(id); }) || !f) return false;
+    std::string aviso = "¿BORRAR por completo el comprobante " + f->numeroTexto() + " de " + f->clienteNombre +
+                        " por " + formatoLempiras(f->total) + "?\n\nDesaparece de la lista";
+    if (f->pagado > 0 && !f->sinCaja) aviso += ", se quita su pago de la caja (" + formatoLempiras(f->pagado) + ")";
+    if (f->saldo > 0 && !f->anulada) aviso += ", se quita su saldo de Deudas";
+    aviso += ". Esto no se puede deshacer; queda anotado en la bitácora.\n\n"
+             "Si solo quiere dejar constancia de que no vale, use \"Anular\".";
+    if (!confirmar(h, aviso)) return false;
+    if (!autorizar(h, "borrar un comprobante")) return false;
+    const auto motivo = pedirTexto(h, "Borrar comprobante", "Escriba por qué se borra:");
+    if (!motivo) return false;
+    if (!intentar(h, [&] { repo().eliminarFactura(id, *motivo); })) return false;
+    App::instancia().actualizarCaja();
+    mostrarInfo(h, "Comprobante " + f->numeroTexto() + " borrado.");
+    return true;
+}
 
 }  // namespace bu::win

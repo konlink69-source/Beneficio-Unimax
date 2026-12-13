@@ -64,6 +64,8 @@ BEGIN
         MENUITEM "Abrir carpeta de &plantillas de Excel", IDM_PLANTILLAS
         MENUITEM "&Instalar en esta computadora (ícono en el escritorio)", IDM_INSTALAR
         MENUITEM SEPARATOR
+        MENUITEM "&Modo práctica (probar sin tocar los datos reales)...", IDM_PRACTICA
+        MENUITEM SEPARATOR
         MENUITEM "&Salir", IDM_SALIR
     END
     POPUP "&Sesión"
@@ -170,6 +172,7 @@ BEGIN
     PUSHBUTTON      "Abrir PDF", IDC_H_EXCEL, 136, 28, 50, 17
     PUSHBUTTON      "Abrir carpeta del cliente", IDC_H_CARPETA, 190, 28, 96, 17
     PUSHBUTTON      "Anular comprobante...", IDC_H_ANULAR, 290, 28, 86, 17
+    PUSHBUTTON      "Borrar comprobante...", IDC_H_BORRAR, 380, 28, 84, 17
     LTEXT           "", IDC_H_RESUMEN, 6, 48, 548, 9
     LTEXT           "Clientes", IDC_STATIC, 6, 60, 176, 8
     LTEXT           "Comprobantes (doble clic para verlo)", IDC_STATIC, 188, 60, 300, 8
@@ -283,7 +286,7 @@ BEGIN
     PUSHBUTTON      "Hoy", IDC_K_HOY, 110, 5, 30, 16
     LTEXT           "", IDC_K_ESTADO, 148, 9, 150, 9
     PUSHBUTTON      "Entrada / salida manual...", IDC_K_MOV, 330, 5, 104, 16
-    PUSHBUTTON      "Eliminar movimiento manual", IDC_K_ELIMINAR, 438, 5, 116, 16
+    PUSHBUTTON      "Eliminar movimiento", IDC_K_ELIMINAR, 438, 5, 116, 16
 
     GROUPBOX        "1. Apertura del día", IDC_STATIC, 6, 26, 180, 84
     LTEXT           "Quedó del cierre anterior:", IDC_STATIC, 14, 42, 92, 8

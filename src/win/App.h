@@ -59,6 +59,15 @@ public:
     bool instantanea(const std::wstring& destino);
     // Cambia la base de datos por "nuevo"; la actual se mueve a "copiaAnterior". Vuelve a abrirla.
     bool reemplazarBase(const std::wstring& nuevo, const std::wstring& copiaAnterior, std::string& error);
+    // ------------------------------------------------ Modo práctica
+    // Una copia aparte de los datos (empieza vacía: solo usuarios y configuración) para probar sin
+    // tocar los datos reales. No se sube a Google Drive. Los PDF van a Práctica\Documentos.
+    bool enPractica() const { return practica_; }
+    bool hayPracticaGuardada() const;
+    // "deNuevo": borra la práctica anterior y empieza vacía.
+    bool entrarPractica(bool deNuevo, std::string& error);
+    bool salirPractica(std::string& error);
+
     // Ruta de la base de datos abierta (la copia de consulta si el equipo está en SOLO CONSULTA).
     const std::wstring& baseAbierta() const { return baseAbierta_; }
     Repositorio& repo() { return *repo_; }
@@ -112,6 +121,10 @@ private:
     db::Conexion conexion_;
     std::unique_ptr<Repositorio> repo_;
     Usuario usuario_;
+    bool practica_ = false;
+    std::wstring baseReal_;        // base abierta antes de entrar a la práctica
+    std::wstring documentosReal_;  // carpeta de documentos real
+    std::wstring archivoPractica() const;
     bool cajaBaja_ = false;
     Centavos saldoCaja_ = 0;
 };
