@@ -87,6 +87,21 @@ static void pruebasFecha() {
     CHECK(Fecha(2026, 1, 2) < Fecha(2026, 2, 1));
 }
 
+static void pruebasUnidades() {
+    // Pergamino en quintales, uva en libras.
+    CHECK(usaQuintales(CAFE_SECO) && usaQuintales(CAFE_HUMEDO) && !usaQuintales(CAFE_UVA));
+    CHECK_EQ(textoPeso(CAFE_SECO, 272.25), std::string("2.7225 qq"));
+    CHECK_EQ(textoPeso(CAFE_SECO, 500), std::string("5.00 qq"));
+    CHECK_EQ(textoPeso(CAFE_HUMEDO, 1250.5), std::string("12.505 qq"));
+    CHECK_EQ(textoPeso(CAFE_UVA, 1250.5), std::string("1,250.50 lb"));
+    CHECK_EQ(textoPrecio(CAFE_SECO, 45), std::string("L 4,500.00 / qq"));
+    CHECK_EQ(textoPrecio(CAFE_UVA, 8.5), std::string("L 8.50 / lb"));
+    CHECK_EQ(precioPorLibra(CAFE_SECO, 4512.37), 45.1237);
+    CHECK_EQ(precioPorLibra(CAFE_UVA, 8.5), 8.5);
+    // Mismo pago escrito en quintales que en libras: 2.7225 qq x L 6,000 = 272.25 lb x L 60.
+    CHECK_EQ(calcularSubtotal(aLibras(2.7225, Unidad::Quintales), precioPorLibra(CAFE_SECO, 6000)), 1633500LL);
+}
+
 static void pruebasDinero() {
     CHECK_EQ(formatoMonto(123456), std::string("1,234.56"));
     CHECK_EQ(formatoMonto(-5), std::string("-0.05"));
@@ -1793,6 +1808,7 @@ int main(int argc, char** argv) {
     }
     pruebasFecha();
     pruebasDinero();
+    pruebasUnidades();
     pruebasIdentificacion();
     pruebasNumeroLetras();
     pruebasTextoYModelos();

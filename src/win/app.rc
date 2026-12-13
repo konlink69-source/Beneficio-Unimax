@@ -118,7 +118,7 @@ BEGIN
     CONTROL         "", IDC_F_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 220, 52, 66, 14
     LTEXT           "", IDC_F_PRECIOS, 292, 52, 262, 17
 
-    GROUPBOX        "2. Café pesado (el pago se calcula por libra; 1 quintal = 100 libras)", IDC_STATIC, 6, 72, 548, 50
+    GROUPBOX        "2. Café pesado (la uva por libra, el pergamino por quintal; 1 quintal = 100 libras)", IDC_STATIC, 6, 72, 548, 50
     LTEXT           "Tipo de café", IDC_STATIC, 14, 84, 80, 8
     COMBOBOX        IDC_F_TIPO, 14, 94, 82, 80, COMBO
     LTEXT           "Peso bruto", IDC_STATIC, 102, 84, 90, 8
@@ -126,11 +126,11 @@ BEGIN
     COMBOBOX        IDC_F_UNIDAD, 152, 94, 48, 60, COMBO
     LTEXT           "Sacos", IDC_STATIC, 206, 84, 30, 8
     EDITTEXT        IDC_F_SACOS, 206, 94, 30, 14, ES_NUMBER | ES_RIGHT | ES_AUTOHSCROLL
-    LTEXT           "Tara (lb)", IDC_STATIC, 242, 84, 40, 8
+    LTEXT           "Tara (lb)", IDC_F_LBL_TARA, 242, 84, 40, 8
     EDITTEXT        IDC_F_TARA, 242, 94, 40, 14, NUM
     LTEXT           "Desc. (%)", IDC_STATIC, 288, 84, 36, 8
     EDITTEXT        IDC_F_DESCUENTO, 288, 94, 34, 14, NUM
-    LTEXT           "Precio por libra", IDC_STATIC, 328, 84, 56, 8
+    LTEXT           "Precio por libra", IDC_F_LBL_PRECIO, 328, 84, 56, 8
     EDITTEXT        IDC_F_PRECIO, 328, 94, 50, 14, NUM
     LTEXT           "Subtotal", IDC_STATIC, 384, 84, 52, 8
     EDITTEXT        IDC_F_SUBTOTAL, 384, 94, 56, 14, ES_READONLY | ES_RIGHT | ES_AUTOHSCROLL | NOT WS_TABSTOP
@@ -219,20 +219,19 @@ BEGIN
     CONTROL         "", IDC_P_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 42, 14, 70, 14
     LTEXT           "", IDC_P_ESTADO, 118, 17, 184, 9
     LTEXT           "Tipo de café", IDC_STATIC, 14, 37, 80, 8
-    LTEXT           "Precio por libra (L)", IDC_STATIC, 110, 37, 80, 8
-    LTEXT           "Precio por quintal (L)", IDC_STATIC, 200, 37, 90, 8
+    LTEXT           "Precio (L)", IDC_STATIC, 110, 37, 80, 8
     LTEXT           "Uva", IDC_STATIC, 14, 52, 90, 8
     EDITTEXT        IDC_P_LB1, 110, 50, 80, 14, NUM
-    EDITTEXT        IDC_P_QQ1, 200, 50, 90, 14, NUM
+    LTEXT           "por libra", IDC_STATIC, 196, 52, 90, 8
     LTEXT           "Pergamino húmedo", IDC_STATIC, 14, 70, 90, 8
-    EDITTEXT        IDC_P_LB2, 110, 68, 80, 14, NUM
-    EDITTEXT        IDC_P_QQ2, 200, 68, 90, 14, NUM
+    EDITTEXT        IDC_P_QQ2, 110, 68, 80, 14, NUM
+    LTEXT           "por quintal", IDC_STATIC, 196, 70, 90, 8
     LTEXT           "Pergamino seco", IDC_STATIC, 14, 88, 90, 8
-    EDITTEXT        IDC_P_LB3, 110, 86, 80, 14, NUM
-    EDITTEXT        IDC_P_QQ3, 200, 86, 90, 14, NUM
+    EDITTEXT        IDC_P_QQ3, 110, 86, 80, 14, NUM
+    LTEXT           "por quintal", IDC_STATIC, 196, 88, 90, 8
     PUSHBUTTON      "Guardar precios", IDC_P_GUARDAR, 110, 106, 80, 16
     LTEXT           "El precio del día se pone solo en cada comprobante de compra de esa fecha (y se puede cambiar en un comprobante en particular).", IDC_STATIC, 316, 8, 238, 28
-    LTEXT           "Puede escribir el precio por libra o por quintal: el otro se calcula solo (1 quintal = 100 libras).", IDC_STATIC, 316, 40, 238, 20
+    LTEXT           "La uva se compra por libra y el pergamino por quintal (1 quintal = 100 libras).", IDC_STATIC, 316, 40, 238, 20
     LTEXT           "Deje vacío el tipo de café que no se compre ese día.", IDC_STATIC, 316, 64, 238, 10
     LTEXT           "Historial de precios (últimos 90 días):", IDC_STATIC, 8, 134, 200, 8
     CONTROL         "", IDC_P_LISTA, "SysListView32", LISTA, 6, 144, 548, 148
@@ -342,7 +341,7 @@ BEGIN
     LTEXT           "Peso:", IDC_STATIC, 338, 47, 20, 8
     EDITTEXT        IDC_V_CANTIDAD, 360, 44, 56, 14, NUM
     COMBOBOX        IDC_V_UNIDAD, 420, 44, 58, 60, COMBO
-    LTEXT           "Precio/lb (L):", IDC_STATIC, 14, 65, 50, 8
+    LTEXT           "Precio/qq (L):", IDC_V_LBL_PRECIO, 14, 65, 50, 8
     EDITTEXT        IDC_V_PRECIO, 66, 62, 56, 14, NUM
     LTEXT           "Total:", IDC_STATIC, 128, 65, 22, 8
     EDITTEXT        IDC_V_TOTAL, 152, 62, 78, 14, ES_READONLY | ES_RIGHT | ES_AUTOHSCROLL | NOT WS_TABSTOP
@@ -386,7 +385,7 @@ BEGIN
     COMBOBOX        IDC_DP_UNIDAD, 478, 44, 68, 60, COMBO
     LTEXT           "Sacos:", IDC_STATIC, 14, 65, 24, 8
     EDITTEXT        IDC_DP_SACOS, 40, 62, 40, 14, NUM
-    LTEXT           "Tara (lb):", IDC_STATIC, 86, 65, 34, 8
+    LTEXT           "Tara (lb):", IDC_DP_LBL_TARA, 86, 65, 34, 8
     EDITTEXT        IDC_DP_TARA, 122, 62, 50, 14, NUM
     LTEXT           "", IDC_DP_PESO_INFO, 180, 65, 366, 9, SS_ENDELLIPSIS
     LTEXT           "Observaciones:", IDC_STATIC, 14, 83, 54, 8
@@ -591,7 +590,7 @@ BEGIN
     EDITTEXT        IDC_LQ_CANTIDAD, 86, 48, 70, 14, NUM
     COMBOBOX        IDC_LQ_UNIDAD, 160, 48, 64, 60, COMBO
     PUSHBUTTON      "Todo", IDC_LQ_TODO, 228, 47, 50, 16
-    LTEXT           "Precio por libra (L):", IDC_STATIC, 7, 70, 76, 8
+    LTEXT           "Precio por libra (L):", IDC_LQ_LBL_PRECIO, 7, 70, 76, 8
     EDITTEXT        IDC_LQ_PRECIO, 86, 68, 70, 14, NUM
     LTEXT           "", IDC_LQ_PRECIO_INFO, 160, 70, 163, 9, SS_ENDELLIPSIS
     LTEXT           "Fecha:", IDC_STATIC, 7, 90, 76, 8

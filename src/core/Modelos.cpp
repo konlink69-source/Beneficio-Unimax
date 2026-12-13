@@ -7,6 +7,27 @@
 
 namespace bu {
 
+std::string numeroPeso(int tipoCafe, double libras) {
+    if (!usaQuintales(tipoCafe)) return formatoDecimal(libras, 2);
+    // Libras con 2 decimales = quintales con 4: se muestran solo los decimales que hacen falta (mínimo 2).
+    std::string s = formatoDecimal(aQuintales(redondear(libras, 2)), 4);
+    while (s.size() > 3 && s.back() == '0' && s[s.size() - 3] != '.') s.pop_back();
+    return s;
+}
+
+std::string textoPeso(int tipoCafe, double libras) { return numeroPeso(tipoCafe, libras) + " " + abrevUnidad(tipoCafe); }
+
+std::string numeroPrecio(double precio) {
+    if (redondear(precio, 2) == redondear(precio, 4)) return formatoDecimal(precio, 2);
+    std::string s = formatoDecimal(precio, 4);
+    while (!s.empty() && s.back() == '0') s.pop_back();
+    return s;
+}
+
+std::string textoPrecio(int tipoCafe, double precioLibra) {
+    return "L " + numeroPrecio(precioEnUnidad(tipoCafe, precioLibra)) + " / " + abrevUnidad(tipoCafe);
+}
+
 std::string formatoPorcentaje(double p) {
     std::string s = formatoDecimal(p, 2);
     if (s.find('.') != std::string::npos) {

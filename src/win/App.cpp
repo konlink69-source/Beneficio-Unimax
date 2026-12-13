@@ -55,7 +55,7 @@ void copiarPlantillas(const std::wstring& origen, const std::wstring& destino) {
 // tenga se guardan en "Plantillas\Anteriores" y se ponen las nuevas.
 //   1 = primeras plantillas    2 = con logo (fachada)    3 = logo de texto con granos de café
 //   4 = comprobante con peso bruto, sacos, tara y peso neto    5 = sin galones (columna de sacos)
-constexpr int VERSION_PLANTILLAS = 5;
+constexpr int VERSION_PLANTILLAS = 6;
 
 void actualizarPlantillasSiHaceFalta(const std::wstring& carpeta) {
     const std::wstring marca = carpeta + L"\\version.txt";

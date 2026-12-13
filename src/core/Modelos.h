@@ -67,6 +67,28 @@ struct LineaFactura {
 // Descuento por defecto sobre el peso neto, en %. Se cambian en Configuración.
 constexpr double DESCUENTO_HUMEDO_PREDETERMINADO = 52.0;
 constexpr double DESCUENTO_SECO_PREDETERMINADO = 45.0;
+// ---- Unidad de cada café: el pergamino se maneja en QUINTALES (peso y precio por quintal) y la uva
+// en LIBRAS. Por dentro todo se guarda en libras y precio por libra; esto es solo para escribir y mostrar.
+inline bool usaQuintales(int tipoCafe) { return tipoCafe == CAFE_HUMEDO || tipoCafe == CAFE_SECO; }
+inline Unidad unidadDe(int tipoCafe) { return usaQuintales(tipoCafe) ? Unidad::Quintales : Unidad::Libras; }
+inline const char* abrevUnidad(int tipoCafe) { return usaQuintales(tipoCafe) ? "qq" : "lb"; }
+inline const char* nombreUnidad(int tipoCafe) { return usaQuintales(tipoCafe) ? "quintal" : "libra"; }
+inline double pesoEnUnidad(int tipoCafe, double libras) { return usaQuintales(tipoCafe) ? aQuintales(libras) : libras; }
+inline double precioEnUnidad(int tipoCafe, double precioLibra) {
+    return usaQuintales(tipoCafe) ? precioLibra * LIBRAS_POR_QUINTAL : precioLibra;
+}
+inline double precioPorLibra(int tipoCafe, double precioUnidad) {
+    return usaQuintales(tipoCafe) ? precioUnidad / LIBRAS_POR_QUINTAL : precioUnidad;
+}
+// Número del peso en la unidad del café: "2.7225" qq (2 a 4 decimales) o "272.25" lb.
+std::string numeroPeso(int tipoCafe, double libras);
+// "2.7225 qq" o "272.25 lb".
+std::string textoPeso(int tipoCafe, double libras);
+// Precio: 2 decimales, o hasta 4 si hacen falta ("45.1237").
+std::string numeroPrecio(double precio);
+// "L 4,500.00 / qq" o "L 8.50 / lb".
+std::string textoPrecio(int tipoCafe, double precioLibra);
+
 // "45 %", "52.5 %": porcentaje sin ceros de más.
 std::string formatoPorcentaje(double p);
 // ¿A este tipo de café se le aplica descuento? (solo al pergamino).

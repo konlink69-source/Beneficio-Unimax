@@ -15,8 +15,9 @@ namespace bu::win {
 
 namespace {
 
-std::string pesoTexto(double libras) {
-    return formatoDecimal(libras, 2) + " lb (" + formatoDecimal(aQuintales(libras), 2) + " qq)";
+// Peso en la unidad del café: pergamino en quintales, uva en libras.
+std::string pesoTexto(int tipoCafe, double libras) {
+    return textoPeso(tipoCafe, libras);
 }
 
 // ================================================================ Venta del café en depósito
@@ -33,7 +34,6 @@ protected:
         ponerFechaOpc(h_, IDC_LQ_VENCE, std::nullopt);
         comboAgregar(h_, IDC_LQ_UNIDAD, "Libras", static_cast<LPARAM>(Unidad::Libras));
         comboAgregar(h_, IDC_LQ_UNIDAD, "Quintales", static_cast<LPARAM>(Unidad::Quintales));
-        comboSeleccionar(h_, IDC_LQ_UNIDAD, static_cast<LPARAM>(Unidad::Libras));
         ponerFuente(h_, IDC_LQ_TOTAL, fuenteNegrita());
         ponerFuente(h_, IDC_LQ_INFO, fuenteNegrita());
         colorTexto(IDC_LQ_TOTAL, COLOR_CAFE);
@@ -47,11 +47,16 @@ protected:
             return;
         }
         std::string info = "Depósito " + d_.numeroTexto() + " del " + d_.fecha.texto() + " · " + d_.clienteNombre + "\n" +
-                           nombreTipoCafe(d_.tipoCafe) + ": recibido " + pesoTexto(d_.libras);
-        if (d_.librasVendidas > 0) info += ", ya vendido " + pesoTexto(d_.librasVendidas);
-        info += "\nQueda en depósito: " + pesoTexto(d_.librasPendientes());
+                           nombreTipoCafe(d_.tipoCafe) + ": recibido " + pesoTexto(d_.tipoCafe, d_.libras);
+        if (d_.librasVendidas > 0) info += ", ya vendido " + pesoTexto(d_.tipoCafe, d_.librasVendidas);
+        info += "\nQueda en depósito: " + pesoTexto(d_.tipoCafe, d_.librasPendientes());
         ponerTexto(h_, IDC_LQ_INFO, info);
-        ponerTexto(h_, IDC_LQ_CANTIDAD, formatoDecimal(d_.librasPendientes(), 2));
+        // Pergamino en quintales (peso y precio), uva en libras.
+        comboSeleccionar(h_, IDC_LQ_UNIDAD, static_cast<LPARAM>(unidadDe(d_.tipoCafe)));
+        habilitar(h_, IDC_LQ_UNIDAD, false);
+        unidadAnterior_ = unidadDe(d_.tipoCafe);
+        ponerTexto(h_, IDC_LQ_LBL_PRECIO, std::string("Precio por ") + nombreUnidad(d_.tipoCafe) + " (L):");
+        ponerTexto(h_, IDC_LQ_CANTIDAD, numeroPeso(d_.tipoCafe, d_.librasPendientes()));
         // Descuento del peso (solo pergamino), el de Configuración; se puede cambiar.
         if (llevaDescuento(d_.tipoCafe)) {
             ponerTexto(h_, IDC_LQ_DESCUENTO, formatoDecimal(repo().descuentoPredeterminado(d_.tipoCafe), 2));
@@ -93,8 +98,8 @@ protected:
             case IDC_LQ_TODO: {
                 const auto u = static_cast<Unidad>(comboDato(h_, IDC_LQ_UNIDAD, 0));
                 const double lb = d_.librasPendientes();
-                ponerTexto(h_, IDC_LQ_CANTIDAD,
-                           formatoDecimal(u == Unidad::Quintales ? aQuintales(lb) : lb, u == Unidad::Quintales ? 4 : 2));
+                (void)u;
+                ponerTexto(h_, IDC_LQ_CANTIDAD, numeroPeso(d_.tipoCafe, lb));
                 return true;
             }
             case IDC_LQ_FECHA:
@@ -116,19 +121,19 @@ protected:
 
     bool alAceptar() override {
         const auto libras = librasActuales();
-        const auto precio = leerDecimal(h_, IDC_LQ_PRECIO);
+        const auto precio = precioLibraActual();
         if (!libras || *libras <= 0) {
             mostrarAviso(h_, "Escriba cuánto café del depósito vende.");
             enfocar(h_, IDC_LQ_CANTIDAD);
             return false;
         }
         if (*libras > d_.librasPendientes() + 0.001) {
-            mostrarAviso(h_, "En el depósito solo quedan " + pesoTexto(d_.librasPendientes()) + ".");
+            mostrarAviso(h_, "En el depósito solo quedan " + pesoTexto(d_.tipoCafe, d_.librasPendientes()) + ".");
             enfocar(h_, IDC_LQ_CANTIDAD);
             return false;
         }
         if (!precio || *precio <= 0) {
-            mostrarAviso(h_, "Escriba el precio por libra.");
+            mostrarAviso(h_, std::string("Escriba el precio por ") + nombreUnidad(d_.tipoCafe) + ".");
             enfocar(h_, IDC_LQ_PRECIO);
             return false;
         }
@@ -151,22 +156,29 @@ protected:
             return false;
         }
         std::string pregunta = "¿Vender el café en depósito?\n\nProductor: " + d_.clienteNombre + "\n" +
-                               nombreTipoCafe(d_.tipoCafe) + ": " + pesoTexto(*libras) +
-                               (*desc > 0 ? " - " + formatoPorcentaje(*desc) + " = " + pesoTexto(librasPagadas()) : std::string()) +
-                               " a L " + formatoPrecio(*precio) + " la libra\nTotal: " + formatoLempiras(total) + "\nSe le paga ahora: " + formatoLempiras(*pagado);
+                               nombreTipoCafe(d_.tipoCafe) + ": " + pesoTexto(d_.tipoCafe, *libras) +
+                               (*desc > 0 ? " - " + formatoPorcentaje(*desc) + " = " + pesoTexto(d_.tipoCafe, librasPagadas()) : std::string()) +
+                               " a " + textoPrecio(d_.tipoCafe, *precio) + "\nTotal: " + formatoLempiras(total) + "\nSe le paga ahora: " + formatoLempiras(*pagado);
         if (total - *pagado > 0) pregunta += "\nQueda debiéndole: " + formatoLempiras(total - *pagado);
         const double quedan = redondear(d_.librasPendientes() - *libras, 2);
-        pregunta += quedan > 0 ? "\n\nSeguirán en depósito " + pesoTexto(quedan) + "."
+        pregunta += quedan > 0 ? "\n\nSeguirán en depósito " + pesoTexto(d_.tipoCafe, quedan) + "."
                                : "\n\nCon esta venta el depósito queda vendido por completo.";
         if (!confirmar(h_, pregunta)) return false;
         return intentar(h_, [&] {
-            facturaId_ = repo().liquidarDeposito(depositoId_, leerFecha(h_, IDC_LQ_FECHA), *libras, redondear(*precio, 4),
+            facturaId_ = repo().liquidarDeposito(depositoId_, leerFecha(h_, IDC_LQ_FECHA), *libras, *precio,
                                                  *pagado, leerFechaOpc(h_, IDC_LQ_VENCE), texto(h_, IDC_LQ_OBS),
                                                  redondear(*desc, 2));
         });
     }
 
 private:
+    // Precio escrito (por quintal o por libra según el café), pasado a precio por libra.
+    std::optional<double> precioLibraActual() const {
+        const auto p = leerDecimal(h_, IDC_LQ_PRECIO);
+        if (!p) return std::nullopt;
+        return redondear(precioPorLibra(d_.tipoCafe, *p), 4);
+    }
+
     std::optional<double> librasActuales() const {
         const auto c = leerDecimal(h_, IDC_LQ_CANTIDAD);
         if (!c) return std::nullopt;
@@ -191,9 +203,9 @@ private:
 
     Centavos totalActual() const {
         const auto libras = librasActuales();
-        const auto precio = leerDecimal(h_, IDC_LQ_PRECIO);
+        const auto precio = precioLibraActual();
         if (!libras || !precio || !descuentoActual() || *libras <= 0 || *precio <= 0) return 0;
-        return calcularSubtotal(librasPagadas(), redondear(*precio, 4));
+        return calcularSubtotal(librasPagadas(), *precio);
     }
 
     // Precio del día de la fecha elegida (o el último registrado) para el tipo de café del depósito.
@@ -205,7 +217,7 @@ private:
             if (!p.tiene(d_.tipoCafe)) p = repo().ultimosPrecios(f);
         });
         if (p.tiene(d_.tipoCafe)) {
-            ponerTexto(h_, IDC_LQ_PRECIO, formatoPrecio(p.precioLibra[d_.tipoCafe]));
+            ponerTexto(h_, IDC_LQ_PRECIO, numeroPrecio(precioEnUnidad(d_.tipoCafe, p.precioLibra[d_.tipoCafe])));
             ponerTexto(h_, IDC_LQ_PRECIO_INFO, p.fecha == f ? "Precio del día " + f.texto() + " (puede cambiarlo)."
                                                             : "Último precio registrado: " + p.fecha.texto() + ".");
             colorTexto(IDC_LQ_PRECIO_INFO, p.fecha == f ? COLOR_GRIS : COLOR_NARANJA);
@@ -221,7 +233,7 @@ private:
         std::string s;
         if (t > 0) {
             s = formatoLempiras(t);
-            if (libras) s += "  por " + formatoDecimal(librasPagadas(), 2) + " lb";
+            if (libras) s += "  por " + pesoTexto(d_.tipoCafe, librasPagadas());
         }
         ponerTexto(h_, IDC_LQ_TOTAL, s);
         if (llevaDescuento(d_.tipoCafe)) {
@@ -229,8 +241,8 @@ private:
             std::string di;
             if (!desc) di = "Escriba un % de 0 a 99.99.";
             else if (libras && *libras > 0)
-                di = "Se descuentan " + formatoDecimal(redondear(*libras - librasPagadas(), 2), 2) + " lb; se pagan " +
-                     formatoDecimal(librasPagadas(), 2) + " lb.";
+                di = "Se descuentan " + pesoTexto(d_.tipoCafe, redondear(*libras - librasPagadas(), 2)) + "; se pagan " +
+                     pesoTexto(d_.tipoCafe, librasPagadas()) + ".";
             ponerTexto(h_, IDC_LQ_DESC_INFO, di);
             colorTexto(IDC_LQ_DESC_INFO, desc ? COLOR_GRIS : COLOR_ROJO);
         }
@@ -286,16 +298,16 @@ public:
         lvConfigurar(h_, IDC_DP_LISTA,
                      {{L"No.", 52},
                       {L"Fecha", 56},
-                      {L"Productor", 150},
+                      {L"Productor", 140},
                       {L"Tipo", 84},
-                      {L"Recibido qq", 60, true},
-                      {L"Vendido qq", 60, true},
-                      {L"Queda qq", 60, true}});
+                      {L"Recibido", 76, true},
+                      {L"Vendido", 76, true},
+                      {L"Queda", 76, true}});
         ponerFuente(h_, IDC_DP_NUMERO, fuenteNegrita());
         colorTexto(IDC_DP_PESO_INFO, tema::CAFE_CLARO);
         textoGuia(h_, IDC_DP_BUSCA, L"Buscar productor por nombre o DNI");
         textoGuia(h_, IDC_DP_SACOS, L"0");
-        textoGuia(h_, IDC_DP_TARA, L"0.00");
+        textoGuia(h_, IDC_DP_TARA, L"0");
         limpiar();
     }
 
@@ -323,6 +335,12 @@ public:
                 return true;
             case IDC_DP_UNIDAD:
                 if (codigo == CBN_SELCHANGE) actualizarPeso();
+                return true;
+            case IDC_DP_TIPO:
+                if (codigo == CBN_SELCHANGE) {
+                    ponerUnidad();
+                    actualizarPeso();
+                }
                 return true;
             case IDC_DP_FILTRO:
                 if (codigo == CBN_SELCHANGE) listar();
@@ -382,18 +400,32 @@ private:
         return p && *p >= 0 ? *p : 1.0;
     }
 
+    int tipoActual() const { return static_cast<int>(comboDato(h_, IDC_DP_TIPO, CAFE_SECO)); }
+
+    // Pergamino en quintales, uva en libras (peso y tara).
+    void ponerUnidad() {
+        const int t = tipoActual();
+        comboSeleccionar(h_, IDC_DP_UNIDAD, static_cast<LPARAM>(unidadDe(t)));
+        habilitar(h_, IDC_DP_UNIDAD, false);
+        ponerTexto(h_, IDC_DP_LBL_TARA, std::string("Tara (") + abrevUnidad(t) + "):");
+        ponerTaraAutomatica();
+    }
+
     void ponerTaraAutomatica() {
         if (taraEditada_) return;
         const auto sacos = leerDecimal(h_, IDC_DP_SACOS);
         poniendoTara_ = true;
         ponerTexto(h_, IDC_DP_TARA,
-                   sacos && *sacos > 0 ? formatoDecimal(redondear(*sacos * pesoSaco(), 2), 2) : std::string());
+                   sacos && *sacos > 0 ? numeroPeso(tipoActual(), redondear(*sacos * pesoSaco(), 2)) : std::string());
         poniendoTara_ = false;
     }
 
+    // Tara en libras (se escribe en la unidad del café).
     std::optional<double> taraActual() const {
         if (vacio(h_, IDC_DP_TARA)) return 0.0;
-        return leerDecimal(h_, IDC_DP_TARA);
+        const auto t = leerDecimal(h_, IDC_DP_TARA);
+        if (!t) return std::nullopt;
+        return redondear(aLibras(*t, unidadDe(tipoActual())), 2);
     }
 
     void actualizarPeso() {
@@ -403,8 +435,9 @@ private:
         if (cantidad && *cantidad > 0) {
             const double bruto = aLibras(*cantidad, static_cast<Unidad>(comboDato(h_, IDC_DP_UNIDAD, 0)));
             const double neto = bruto - (tara ? *tara : 0);
-            info = "Bruto " + formatoDecimal(bruto, 2) + " lb  -  tara " + formatoDecimal(tara ? *tara : 0, 2) +
-                   " lb  =  NETO EN DEPÓSITO " + pesoTexto(neto);
+            const int t = tipoActual();
+            info = "Bruto " + pesoTexto(t, bruto) + "  -  tara " + pesoTexto(t, tara ? *tara : 0) +
+                   "  =  NETO EN DEPÓSITO " + pesoTexto(t, neto);
             colorTexto(IDC_DP_PESO_INFO, neto > 0 ? tema::CAFE_CLARO : COLOR_ROJO);
         }
         ponerTexto(h_, IDC_DP_PESO_INFO, info);
@@ -414,9 +447,9 @@ private:
         productor_.limpiar();
         ponerFecha(h_, IDC_DP_FECHA, Fecha::hoy());
         comboSeleccionar(h_, IDC_DP_TIPO, CAFE_SECO);
-        comboSeleccionar(h_, IDC_DP_UNIDAD, static_cast<LPARAM>(Unidad::Libras));
         for (int id : {IDC_DP_CANTIDAD, IDC_DP_SACOS, IDC_DP_TARA, IDC_DP_OBS}) ponerTexto(h_, id, "");
         taraEditada_ = false;
+        ponerUnidad();
         actualizarPeso();
         enfocar(h_, IDC_DP_BUSCA);
     }
@@ -432,8 +465,8 @@ private:
         for (const auto& d : depositos_) {
             lvAgregar(h_, IDC_DP_LISTA,
                       {d.numeroTexto(), d.fecha.texto(), d.clienteNombre, nombreTipoCafe(d.tipoCafe),
-                       formatoDecimal(aQuintales(d.libras), 2), formatoDecimal(aQuintales(d.librasVendidas), 2),
-                       d.anulado ? "Anulado" : (d.pendiente() ? formatoDecimal(aQuintales(d.librasPendientes()), 2) : "Vendido")},
+                       pesoTexto(d.tipoCafe, d.libras), pesoTexto(d.tipoCafe, d.librasVendidas),
+                       d.anulado ? "Anulado" : (d.pendiente() ? pesoTexto(d.tipoCafe, d.librasPendientes()) : "Vendido")},
                       d.id);
             if (d.anulado || !d.pendiente()) {
                 colores_[d.id] = COLOR_GRIS;
@@ -444,7 +477,7 @@ private:
         }
         std::string resumen = std::to_string(n) + (n == 1 ? " depósito con café" : " depósitos con café");
         for (int t = 1; t <= NUM_TIPOS_CAFE; ++t)
-            if (queda[t] > 0) resumen += std::string(" · ") + nombreTipoCafe(t) + " " + formatoDecimal(aQuintales(queda[t]), 2) + " qq";
+            if (queda[t] > 0) resumen += std::string(" · ") + nombreTipoCafe(t) + " " + pesoTexto(t, queda[t]);
         ponerTexto(h_, IDC_DP_RESUMEN, resumen);
     }
 
@@ -480,14 +513,15 @@ private:
         }
         const auto tara = taraActual();
         if (!tara || *tara < 0) {
-            mostrarAviso(h_, "La tara debe ser un número de libras (o déjela vacía).");
+            mostrarAviso(h_, std::string("La tara debe ser un número de ") + (usaQuintales(tipoActual()) ? "quintales" : "libras") +
+                                 " (o déjela vacía).");
             enfocar(h_, IDC_DP_TARA);
             return;
         }
         const double bruto = redondear(aLibras(*cantidad, static_cast<Unidad>(comboDato(h_, IDC_DP_UNIDAD, 0))), 2);
         if (*tara >= bruto) {
-            mostrarAviso(h_, "La tara (" + formatoDecimal(*tara, 2) + " lb) no puede ser igual o mayor que el peso bruto (" +
-                                 formatoDecimal(bruto, 2) + " lb).");
+            mostrarAviso(h_, "La tara (" + pesoTexto(tipoActual(), *tara) + ") no puede ser igual o mayor que el peso bruto (" +
+                                 pesoTexto(tipoActual(), bruto) + ").");
             enfocar(h_, IDC_DP_TARA);
             return;
         }
@@ -501,7 +535,7 @@ private:
         d.libras = redondear(bruto - d.tara, 2);
         d.observaciones = texto(h_, IDC_DP_OBS);
         const std::string pregunta = "¿Registrar el depósito?\n\nProductor: " + c.nombre + "\n" + nombreTipoCafe(d.tipoCafe) +
-                                     ": " + pesoTexto(d.libras) +
+                                     ": " + pesoTexto(d.tipoCafe, d.libras) +
                                      " neto\n\nNo se le paga nada ahora: el café queda guardado a su nombre hasta que "
                                      "decida venderlo.";
         if (!confirmar(h_, pregunta)) return;
@@ -551,7 +585,7 @@ private:
             return;
         }
         if (!confirmar(h_, "¿Anular el depósito " + d->numeroTexto() + " de " + d->clienteNombre + " (" +
-                               pesoTexto(d->libras) + ")?\n\nÚselo solo si se registró por error o si el productor "
+                               pesoTexto(d->tipoCafe, d->libras) + ")?\n\nÚselo solo si se registró por error o si el productor "
                                "se llevó su café."))
             return;
         if (!autorizar(h_, "anular un depósito")) return;

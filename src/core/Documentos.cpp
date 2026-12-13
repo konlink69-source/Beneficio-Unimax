@@ -51,22 +51,27 @@ Documento docComprobanteCompra(const Empresa& e, const Factura& f, const Cliente
     int sacos = 0;
     TablaDocumento t;
     t.nombre = "DETALLE";
-    t.formatos = {FMT_TEXTO, FMT_PESO, FMT_TEXTO, FMT_PESO, FMT_PRECIO, FMT_LEMPIRAS};
+    // Pergamino en quintales y precio por quintal; uva en libras y precio por libra.
+    const int tipoU = f.categoria == CATEGORIA_UVA ? CAFE_UVA : CAFE_SECO;
+    const auto P = [&](double libras) { return N(redondear(pesoEnUnidad(tipoU, libras), 4)); };
+    d.celdas.push_back({"UNIDAD", T(usaQuintales(tipoU) ? "Pesos en quintales (1 qq = 100 lb); precio por quintal."
+                                                         : "Pesos en libras; precio por libra.")});
+    t.formatos = {FMT_TEXTO, FMT_PRECIO, FMT_TEXTO, FMT_PRECIO, FMT_PRECIO, FMT_LEMPIRAS};
     for (const auto& l : f.lineas) {
-        t.filas.push_back({T(nombreTipoCafe(l.tipoCafe)), N(l.libras),
+        t.filas.push_back({T(nombreTipoCafe(l.tipoCafe)), P(l.libras),
                            T(l.descuento > 0 ? formatoPorcentaje(l.descuento) : std::string("—")),
-                           N(l.librasPagadas()), N(l.precioLibra), L(l.subtotal)});
+                           P(l.librasPagadas()), N(redondear(precioEnUnidad(tipoU, l.precioLibra), 4)), L(l.subtotal)});
         libras += l.libras;
         pagadas += l.librasPagadas();
         tara += l.tara;
         sacos += l.sacos;
     }
     d.tablas.push_back(t);
-    d.celdas.push_back({"TOTAL_BRUTO", N(libras + tara)});
-    d.celdas.push_back({"TOTAL_TARA", N(tara)});
+    d.celdas.push_back({"TOTAL_BRUTO", P(libras + tara)});
+    d.celdas.push_back({"TOTAL_TARA", P(tara)});
     d.celdas.push_back({"TOTAL_SACOS", N(sacos)});
-    d.celdas.push_back({"TOTAL_LIBRAS", N(libras)});
-    d.celdas.push_back({"TOTAL_PAGAR", N(redondear(pagadas, 2))});
+    d.celdas.push_back({"TOTAL_LIBRAS", P(libras)});
+    d.celdas.push_back({"TOTAL_PAGAR", P(pagadas)});
     d.celdas.push_back({"TOTAL", L(f.total)});
     d.celdas.push_back({"PAGADO", L(f.pagado)});
     d.celdas.push_back({"SALDO", L(f.saldo)});
@@ -249,8 +254,8 @@ Documento docReporteCompras(const Empresa& e, const Fecha& desde, const Fecha& h
     TablaDocumento det;
     det.nombre = "DETALLE";
     det.formatos = {FMT_ENTERO, FMT_FECHA, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO,
-                    FMT_PESO, FMT_PESO, FMT_ENTERO, FMT_PRECIO, FMT_LEMPIRAS};
-    double totalLibras = 0;
+                    FMT_PESO, FMT_PRECIO, FMT_ENTERO, FMT_PRECIO, FMT_LEMPIRAS};
+    double totalUva = 0, totalPergamino = 0;  // la uva en libras, el pergamino en quintales
     for (const auto& fc : filas) {
         const int t = fc.linea.tipoCafe;
         if (t >= 1 && t <= NUM_TIPOS_CAFE) {
@@ -258,27 +263,29 @@ Documento docReporteCompras(const Empresa& e, const Fecha& desde, const Fecha& h
             sacos[t] += fc.linea.sacos;
             monto[t] += fc.linea.subtotal;
         }
-        totalLibras += fc.linea.libras;
+        (usaQuintales(t) ? totalPergamino : totalUva) += fc.linea.libras;
         det.filas.push_back({N(static_cast<double>(fc.numero)), F(fc.fecha), T(fc.clienteNombre), T(fc.clienteDni),
                              T(std::string(nombreTipoCafe(t)) +
                                (fc.linea.descuento > 0 ? " (-" + formatoPorcentaje(fc.linea.descuento) + ")" : std::string())),
-                             N(fc.linea.libras), N(fc.linea.quintales()),
-                             fc.linea.sacos > 0 ? N(fc.linea.sacos) : Valor(), N(fc.linea.precioLibra),
-                             L(fc.linea.subtotal)});
+                             usaQuintales(t) ? Valor() : N(fc.linea.libras),
+                             usaQuintales(t) ? N(redondear(fc.linea.quintales(), 4)) : Valor(),
+                             fc.linea.sacos > 0 ? N(fc.linea.sacos) : Valor(),
+                             N(redondear(precioEnUnidad(t, fc.linea.precioLibra), 4)), L(fc.linea.subtotal)});
     }
     TablaDocumento res;
     res.nombre = "RESUMEN";
-    res.formatos = {FMT_TEXTO, FMT_PESO, FMT_PESO, FMT_ENTERO, FMT_PRECIO, FMT_LEMPIRAS};
+    res.formatos = {FMT_TEXTO, FMT_PESO, FMT_PRECIO, FMT_ENTERO, FMT_PRECIO, FMT_LEMPIRAS};
     for (int t = 1; t <= NUM_TIPOS_CAFE; ++t) {
-        const double promedio = libras[t] > 0 ? aLempiras(monto[t]) / libras[t] : 0.0;
-        res.filas.push_back({T(nombreTipoCafe(t)), N(libras[t]), N(aQuintales(libras[t])), N(sacos[t]),
+        const double promedio = libras[t] > 0 ? precioEnUnidad(t, aLempiras(monto[t]) / libras[t]) : 0.0;
+        res.filas.push_back({T(nombreTipoCafe(t)), usaQuintales(t) ? Valor() : N(libras[t]),
+                             usaQuintales(t) ? N(redondear(aQuintales(libras[t]), 4)) : Valor(), N(sacos[t]),
                              libras[t] > 0 ? N(redondear(promedio, 4)) : Valor(), L(monto[t])});
     }
     d.tablas.push_back(res);
     d.tablas.push_back(det);
     d.celdas.push_back({"CANT_COMPROBANTES", N(cantidad)});
-    d.celdas.push_back({"TOTAL_LIBRAS", N(totalLibras)});
-    d.celdas.push_back({"TOTAL_QUINTALES", N(aQuintales(totalLibras))});
+    d.celdas.push_back({"TOTAL_LIBRAS", N(redondear(totalUva, 2))});
+    d.celdas.push_back({"TOTAL_QUINTALES", N(redondear(aQuintales(totalPergamino), 4))});
     d.celdas.push_back({"TOTAL_MONTO", L(total)});
     d.celdas.push_back({"TOTAL_PAGADO", L(pagado)});
     d.celdas.push_back({"TOTAL_SALDO", L(saldo)});
@@ -295,20 +302,20 @@ Documento docReporteVentas(const Empresa& e, const Fecha& desde, const Fecha& ha
     d.celdas.push_back({"DESDE", F(desde)});
     d.celdas.push_back({"HASTA", F(hasta)});
     int cantidad = 0;
-    double totalLibras = 0;
+    double totalUva = 0, totalPergamino = 0;  // la uva en libras, el pergamino en quintales
     Centavos total = 0, recibido = 0, saldo = 0;
     double libras[NUM_TIPOS_CAFE + 1] = {0, 0, 0, 0};
     Centavos monto[NUM_TIPOS_CAFE + 1] = {0, 0, 0, 0};
     TablaDocumento det;
     det.nombre = "DETALLE";
     det.formatos = {FMT_ENTERO, FMT_FECHA, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_PESO,
-                    FMT_PESO, FMT_PRECIO, FMT_LEMPIRAS, FMT_LEMPIRAS, FMT_LEMPIRAS};
+                    FMT_PRECIO, FMT_PRECIO, FMT_LEMPIRAS, FMT_LEMPIRAS, FMT_LEMPIRAS};
     // Del más antiguo al más reciente.
     for (auto it = ventas.rbegin(); it != ventas.rend(); ++it) {
         const Venta& v = *it;
         if (v.anulada) continue;
         ++cantidad;
-        totalLibras += v.libras;
+        (usaQuintales(v.tipoCafe) ? totalPergamino : totalUva) += v.libras;
         total += v.total;
         recibido += v.recibido;
         saldo += v.saldo;
@@ -317,19 +324,22 @@ Documento docReporteVentas(const Empresa& e, const Fecha& desde, const Fecha& ha
             monto[v.tipoCafe] += v.total;
         }
         det.filas.push_back({N(static_cast<double>(v.numero)), F(v.fecha), T(v.clienteNombre), T(v.clienteDni),
-                             T(nombreTipoCafe(v.tipoCafe)), N(v.libras), N(aQuintales(v.libras)), N(v.precioLibra),
-                             L(v.total), L(v.recibido), L(v.saldo)});
+                             T(nombreTipoCafe(v.tipoCafe)), usaQuintales(v.tipoCafe) ? Valor() : N(v.libras),
+                             usaQuintales(v.tipoCafe) ? N(redondear(aQuintales(v.libras), 4)) : Valor(),
+                             N(redondear(precioEnUnidad(v.tipoCafe, v.precioLibra), 4)), L(v.total), L(v.recibido),
+                             L(v.saldo)});
     }
     TablaDocumento res;
     res.nombre = "RESUMEN";
-    res.formatos = {FMT_TEXTO, FMT_PESO, FMT_PESO, FMT_LEMPIRAS};
+    res.formatos = {FMT_TEXTO, FMT_PESO, FMT_PRECIO, FMT_LEMPIRAS};
     for (int t = 1; t <= NUM_TIPOS_CAFE; ++t)
-        res.filas.push_back({T(nombreTipoCafe(t)), N(libras[t]), N(aQuintales(libras[t])), L(monto[t])});
+        res.filas.push_back({T(nombreTipoCafe(t)), usaQuintales(t) ? Valor() : N(libras[t]),
+                             usaQuintales(t) ? N(redondear(aQuintales(libras[t]), 4)) : Valor(), L(monto[t])});
     d.tablas.push_back(res);
     d.tablas.push_back(det);
     d.celdas.push_back({"CANT_VENTAS", N(cantidad)});
-    d.celdas.push_back({"TOTAL_LIBRAS", N(totalLibras)});
-    d.celdas.push_back({"TOTAL_QUINTALES", N(aQuintales(totalLibras))});
+    d.celdas.push_back({"TOTAL_LIBRAS", N(redondear(totalUva, 2))});
+    d.celdas.push_back({"TOTAL_QUINTALES", N(redondear(aQuintales(totalPergamino), 4))});
     d.celdas.push_back({"TOTAL_MONTO", L(total)});
     d.celdas.push_back({"TOTAL_RECIBIDO", L(recibido)});
     d.celdas.push_back({"TOTAL_SALDO", L(saldo)});
@@ -375,20 +385,18 @@ Documento docReporteGeneral(const Empresa& e, const Fecha& desde, const Fecha& h
     d.celdas.push_back({"HASTA", F(hasta)});
     TablaDocumento t;
     t.nombre = "DIAS";
-    t.formatos = {FMT_FECHA, FMT_PESO, FMT_PESO, FMT_PESO, FMT_PESO, FMT_PESO, FMT_PESO, FMT_PESO, FMT_ENTERO, FMT_ENTERO};
+    // La uva en libras y el pergamino en quintales.
+    t.formatos = {FMT_FECHA, FMT_PESO, FMT_PRECIO, FMT_PRECIO, FMT_PRECIO, FMT_ENTERO, FMT_ENTERO};
+    const auto Q = [](double libras) { return N(redondear(aQuintales(libras), 4)); };
     for (const auto& x : dias)
-        t.filas.push_back({F(x.fecha), N(x.libras[CAFE_UVA]), N(aQuintales(x.libras[CAFE_UVA])), N(x.libras[CAFE_HUMEDO]),
-                           N(aQuintales(x.libras[CAFE_HUMEDO])), N(x.libras[CAFE_SECO]), N(aQuintales(x.libras[CAFE_SECO])),
-                           N(aQuintales(x.librasPergamino())), N(x.comprobantesUva), N(x.comprobantesPergamino)});
+        t.filas.push_back({F(x.fecha), N(x.libras[CAFE_UVA]), Q(x.libras[CAFE_HUMEDO]), Q(x.libras[CAFE_SECO]),
+                           Q(x.librasPergamino()), N(x.comprobantesUva), N(x.comprobantesPergamino)});
     d.tablas.push_back(t);
     const ResumenDia total = sumarResumenes(dias);
     d.celdas.push_back({"UVA_LB", N(total.libras[CAFE_UVA])});
-    d.celdas.push_back({"UVA_QQ", N(aQuintales(total.libras[CAFE_UVA]))});
-    d.celdas.push_back({"HUMEDO_LB", N(total.libras[CAFE_HUMEDO])});
-    d.celdas.push_back({"HUMEDO_QQ", N(aQuintales(total.libras[CAFE_HUMEDO]))});
-    d.celdas.push_back({"SECO_LB", N(total.libras[CAFE_SECO])});
-    d.celdas.push_back({"SECO_QQ", N(aQuintales(total.libras[CAFE_SECO]))});
-    d.celdas.push_back({"PERGAMINO_QQ", N(aQuintales(total.librasPergamino()))});
+    d.celdas.push_back({"HUMEDO_QQ", Q(total.libras[CAFE_HUMEDO])});
+    d.celdas.push_back({"SECO_QQ", Q(total.libras[CAFE_SECO])});
+    d.celdas.push_back({"PERGAMINO_QQ", Q(total.librasPergamino())});
     d.celdas.push_back({"DIAS_COMPRA", N(static_cast<double>(dias.size()))});
     return d;
 }

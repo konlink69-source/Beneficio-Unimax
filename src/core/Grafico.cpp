@@ -148,8 +148,12 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
     double finTabla = 0;
     {
         const double col[] = {izq, 182, 222, 296, 346, 420, 482, 564, 648, der};
-        const char* const titulos[] = {"Tipo de café", "Sacos",      "Peso bruto", "Tara",    "Peso neto",
-                                       "Desc.",        "Lb a pagar", "Precio/lb",  "Subtotal"};
+        // Pergamino en quintales; uva en libras (una factura no mezcla uva con pergamino).
+        const int tipoU = f.categoria == CATEGORIA_UVA ? CAFE_UVA : CAFE_SECO;
+        const bool qq = usaQuintales(tipoU);
+        const std::string u = abrevUnidad(tipoU);
+        const std::string titulos[] = {"Tipo de café", "Sacos",   "Bruto " + u,  "Tara " + u, "Neto " + u,
+                                       "Desc.",        "A pagar", "Precio/" + u, "Subtotal"};
         constexpr int COLUMNAS = 9;
         y = 418;
         const double altoEnc = 30, altoFila = 26;
@@ -175,12 +179,12 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
                 sacos += ln.sacos;
                 l.texto(col[0] + 6, yf + 6, col[1] - col[0] - 8, nombreTipoCafe(ln.tipoCafe), 9.5);
                 if (ln.sacos > 0) derecha(1, yf + 6, std::to_string(ln.sacos), 9.5, false);
-                derecha(2, yf + 6, formatoDecimal(ln.bruto(), 2), 9.5, false);
-                derecha(3, yf + 6, ln.tara > 0 ? formatoDecimal(ln.tara, 2) : "0.00", 9.5, false);
-                derecha(4, yf + 6, formatoDecimal(ln.libras, 2), 9.5, true);
+                derecha(2, yf + 6, numeroPeso(tipoU, ln.bruto()), 9.5, false);
+                derecha(3, yf + 6, numeroPeso(tipoU, ln.tara), 9.5, false);
+                derecha(4, yf + 6, numeroPeso(tipoU, ln.libras), 9.5, true);
                 derecha(5, yf + 6, ln.descuento > 0 ? formatoPorcentaje(ln.descuento) : "—", 9.5, false);
-                derecha(6, yf + 6, formatoDecimal(ln.librasPagadas(), 2), 9.5, true);
-                derecha(7, yf + 6, "L " + precio(ln.precioLibra), 9.5, false);
+                derecha(6, yf + 6, numeroPeso(tipoU, ln.librasPagadas()), 9.5, true);
+                derecha(7, yf + 6, "L " + precio(precioEnUnidad(tipoU, ln.precioLibra)), 9.5, false);
                 derecha(8, yf + 6, formatoLempiras(ln.subtotal), 9.5, false);
             }
             l.linea(izq, yf + altoFila, der, yf + altoFila, GRIS_CLARO);
@@ -189,18 +193,19 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
         l.rectangulo(izq, finFilas, der - izq, 30, CREMA);
         l.texto(col[0] + 6, finFilas + 8, col[1] - col[0] - 8, "TOTALES", 9.5, true, NEGRO);
         if (sacos > 0) derecha(1, finFilas + 8, std::to_string(sacos), 9.5, true);
-        derecha(2, finFilas + 8, formatoDecimal(neto + tara, 2), 9.5, true);
-        derecha(3, finFilas + 8, formatoDecimal(tara, 2), 9.5, true);
-        derecha(4, finFilas + 8, formatoDecimal(neto, 2), 9.5, true);
-        derecha(6, finFilas + 8, formatoDecimal(pagadas, 2), 9.5, true);
+        derecha(2, finFilas + 8, numeroPeso(tipoU, neto + tara), 9.5, true);
+        derecha(3, finFilas + 8, numeroPeso(tipoU, tara), 9.5, true);
+        derecha(4, finFilas + 8, numeroPeso(tipoU, neto), 9.5, true);
+        derecha(6, finFilas + 8, numeroPeso(tipoU, pagadas), 9.5, true);
         l.texto(col[7], finFilas + 8, col[8] - col[7] - 6, "TOTAL:", 10, true, CAFE, ALINEAR_DERECHA);
         l.texto(col[8], finFilas + 6, col[9] - col[8] - 6, formatoLempiras(f.total), 11.5, true, NEGRO, ALINEAR_DERECHA);
         finTabla = finFilas + 30;
         l.rectangulo(izq, y, der - izq, finTabla - y, SIN_COLOR, GRIS, 1.2);
         for (int i = 1; i < COLUMNAS; ++i) l.linea(col[i], y, col[i], finTabla, GRIS_CLARO);
         l.texto(izq, finTabla + 4, der - izq,
-                hayDescuento ? "Peso en libras. Peso neto = peso bruto - tara (sacos). Lb a pagar = peso neto - descuento."
-                             : "Peso en libras. Peso neto = peso bruto - tara (sacos). Se paga el peso neto.",
+                std::string(qq ? "Peso en quintales (1 qq = 100 lb)." : "Peso en libras.") +
+                    " Neto = peso bruto - tara (sacos)." +
+                    (hayDescuento ? std::string(" A pagar = neto - descuento.") : std::string(" Se paga el peso neto.")),
                 8.5, false, GRIS, ALINEAR_DERECHA);
         finTabla += 12;
     }
@@ -275,22 +280,23 @@ Lienzo lienzoDeposito(const Empresa& e, const Deposito& d, const Cliente& c, con
 
     // Café recibido (una fila).
     y = 390;
-    const double col[] = {izq, 220, 290, 400, 480, 620, der};
-    const char* const titulos[] = {"Tipo de café", "Sacos", "Peso bruto (lb)", "Tara (lb)", "Peso neto (lb)", "Quintales"};
+    // Pergamino en quintales, uva en libras.
+    const std::string u = usaQuintales(d.tipoCafe) ? "(qq)" : "(lb)";
+    const double col[] = {izq, 240, 330, 480, 600, der};
+    const std::string titulos[] = {"Tipo de café", "Sacos", "Peso bruto " + u, "Tara " + u, "Peso neto " + u};
     l.rectangulo(izq, y, der - izq, 30, CAFE);
-    for (int i = 0; i < 6; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
+    for (int i = 0; i < 5; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
     const double yf = y + 30;
     auto derecha = [&](int i, const std::string& t, bool negrita) {
         l.texto(col[i], yf + 8, col[i + 1] - col[i] - 8, t, 11, negrita, NEGRO, ALINEAR_DERECHA);
     };
     l.texto(col[0] + 8, yf + 8, col[1] - col[0] - 10, nombreTipoCafe(d.tipoCafe), 11);
     derecha(1, d.sacos > 0 ? std::to_string(d.sacos) : "", false);
-    derecha(2, formatoDecimal(d.bruto(), 2), false);
-    derecha(3, formatoDecimal(d.tara, 2), false);
-    derecha(4, formatoDecimal(d.libras, 2), true);
-    derecha(5, formatoDecimal(aQuintales(d.libras), 2), true);
+    derecha(2, numeroPeso(d.tipoCafe, d.bruto()), false);
+    derecha(3, numeroPeso(d.tipoCafe, d.tara), false);
+    derecha(4, numeroPeso(d.tipoCafe, d.libras), true);
     l.rectangulo(izq, y, der - izq, 64, SIN_COLOR, GRIS, 1.2);
-    for (int i = 1; i < 6; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
+    for (int i = 1; i < 5; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
 
     y += 84;
     l.parrafo(izq, y, der - izq, 60,
@@ -309,8 +315,7 @@ Lienzo lienzoDeposito(const Empresa& e, const Deposito& d, const Cliente& c, con
         for (const auto& v : ventas) {
             if (v.anulada) continue;
             l.texto(izq + 10, y, 700, v.fecha.texto() + "   Comprobante " + v.facturaNumero + "   " +
-                                          formatoDecimal(v.libras, 2) + " lb (" + formatoDecimal(aQuintales(v.libras), 2) +
-                                          " qq)   " + formatoLempiras(v.total), 10);
+                                          textoPeso(d.tipoCafe, v.libras) + "   " + formatoLempiras(v.total), 10);
             y += 20;
             if (y > 820) break;
         }
@@ -320,8 +325,7 @@ Lienzo lienzoDeposito(const Empresa& e, const Deposito& d, const Cliente& c, con
         l.rectangulo(izq, y, der - izq, 34, CREMA);
         l.texto(izq + 10, y + 8, 300, "Queda en depósito:", 11.5, true, CAFE);
         l.texto(330, y + 7, der - 340,
-                formatoDecimal(d.librasPendientes(), 2) + " lb  (" + formatoDecimal(aQuintales(d.librasPendientes()), 2) +
-                    " qq)",
+                textoPeso(d.tipoCafe, d.librasPendientes()),
                 12.5, true, NEGRO, ALINEAR_DERECHA);
         y += 50;
     }
@@ -377,21 +381,22 @@ Lienzo lienzoVenta(const Empresa& e, const Venta& v, const Cliente& c) {
 
     // Café vendido (una fila).
     y = 390;
-    const double col[] = {izq, 250, 380, 490, 620, der};
-    const char* const titulos[] = {"Tipo de café", "Peso (lb)", "Quintales", "Precio por libra", "Total"};
+    // Pergamino en quintales, uva en libras.
+    const double col[] = {izq, 300, 460, 620, der};
+    const std::string titulos[] = {"Tipo de café", usaQuintales(v.tipoCafe) ? "Peso (qq)" : "Peso (lb)",
+                                   std::string("Precio por ") + nombreUnidad(v.tipoCafe), "Total"};
     l.rectangulo(izq, y, der - izq, 30, CAFE);
-    for (int i = 0; i < 5; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
+    for (int i = 0; i < 4; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
     const double yf = y + 30;
     auto derecha = [&](int i, const std::string& t, bool negrita) {
         l.texto(col[i], yf + 8, col[i + 1] - col[i] - 8, t, 11, negrita, NEGRO, ALINEAR_DERECHA);
     };
     l.texto(col[0] + 8, yf + 8, col[1] - col[0] - 10, nombreTipoCafe(v.tipoCafe), 11);
-    derecha(1, formatoDecimal(v.libras, 2), false);
-    derecha(2, formatoDecimal(aQuintales(v.libras), 2), false);
-    derecha(3, "L " + formatoDecimal(v.precioLibra, 2), false);
-    derecha(4, formatoLempiras(v.total), true);
+    derecha(1, numeroPeso(v.tipoCafe, v.libras), false);
+    derecha(2, "L " + precio(precioEnUnidad(v.tipoCafe, v.precioLibra)), false);
+    derecha(3, formatoLempiras(v.total), true);
     l.rectangulo(izq, y, der - izq, 64, SIN_COLOR, GRIS, 1.2);
-    for (int i = 1; i < 5; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
+    for (int i = 1; i < 4; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
 
     // Total en letras y pago.
     y += 84;
@@ -436,34 +441,28 @@ Lienzo lienzoInformeDia(const Empresa& e, const Fecha& dia, const ResumenDia& ho
     l.texto(izq, 226, der - izq, dia.texto(), 13, false, CAFE, ALINEAR_CENTRO);
 
     // Dos recuadros grandes: lo comprado hoy de uva y de pergamino.
-    auto recuadro = [&](double x, const char* titulo, uint32_t color, double libras, int comprobantes) {
+    // La uva en libras y el pergamino en quintales.
+    auto recuadro = [&](double x, const char* titulo, uint32_t color, int tipo, double libras, int comprobantes) {
         l.rectangulo(x, 268, 360, 150, color);
         l.texto(x, 280, 360, titulo, 15, true, BLANCO, ALINEAR_CENTRO);
-        l.texto(x, 312, 360, formatoDecimal(aQuintales(libras), 2) + " qq", 30, true, BLANCO, ALINEAR_CENTRO);
-        l.texto(x, 364, 360, formatoDecimal(libras, 2) + " libras", 13, false, BLANCO, ALINEAR_CENTRO);
-        l.texto(x, 388, 360, std::to_string(comprobantes) + (comprobantes == 1 ? " factura" : " facturas"), 11, false,
+        l.texto(x, 318, 360, textoPeso(tipo, libras), 30, true, BLANCO, ALINEAR_CENTRO);
+        l.texto(x, 382, 360, std::to_string(comprobantes) + (comprobantes == 1 ? " factura" : " facturas"), 11, false,
                 BLANCO, ALINEAR_CENTRO);
     };
-    recuadro(izq, "UVA HOY", UVA, hoy.libras[CAFE_UVA], hoy.comprobantesUva);
-    recuadro(440, "PERGAMINO HOY", PERGAMINO, hoy.librasPergamino(), hoy.comprobantesPergamino);
+    recuadro(izq, "UVA HOY", UVA, CAFE_UVA, hoy.libras[CAFE_UVA], hoy.comprobantesUva);
+    recuadro(440, "PERGAMINO HOY", PERGAMINO, CAFE_SECO, hoy.librasPergamino(), hoy.comprobantesPergamino);
 
     // Tabla: hoy, mes y cosecha, cada tipo por separado.
     double y = 450;
-    const double col[] = {izq, 240, 335, 425, 520, 610, 705, der};
-    l.texto(izq, y, der - izq, "Libras y quintales por tipo de café", 12, true, CAFE);
+    const double col[] = {izq, 250, 430, 610, der};
+    l.texto(izq, y, der - izq, "Comprado por tipo de café (uva en libras, pergamino en quintales)", 12, true, CAFE);
     y += 28;
     l.rectangulo(izq, y, der - izq, 26, CAFE);
+    l.texto(col[0] + 8, y + 5, col[1] - col[0], "Tipo de café", 9.5, true, BLANCO);
     const std::string periodos[] = {"Hoy", "Este mes", "Cosecha (desde " + desdeCosecha.texto() + ")"};
     for (int p = 0; p < 3; ++p)
-        l.texto(col[1 + 2 * p], y + 5, col[3 + 2 * p] - col[1 + 2 * p], periodos[p], 9.5, true, BLANCO, ALINEAR_CENTRO);
+        l.texto(col[1 + p], y + 5, col[2 + p] - col[1 + p], periodos[p], 9.5, true, BLANCO, ALINEAR_CENTRO);
     y += 26;
-    l.rectangulo(izq, y, der - izq, 22, CREMA);
-    l.texto(col[0] + 8, y + 4, col[1] - col[0], "Tipo de café", 9.5, true, NEGRO);
-    for (int p = 0; p < 3; ++p) {
-        l.texto(col[1 + 2 * p], y + 4, col[2 + 2 * p] - col[1 + 2 * p] - 6, "Libras", 9.5, true, NEGRO, ALINEAR_DERECHA);
-        l.texto(col[2 + 2 * p], y + 4, col[3 + 2 * p] - col[2 + 2 * p] - 6, "Quintales", 9.5, true, NEGRO, ALINEAR_DERECHA);
-    }
-    y += 22;
     const ResumenDia* datos[] = {&hoy, &mes, &cosecha};
     struct Fila {
         const char* nombre;
@@ -472,21 +471,20 @@ Lienzo lienzoInformeDia(const Empresa& e, const Fecha& dia, const ResumenDia& ho
     };
     const Fila filas[] = {{"Uva", CAFE_UVA, true}, {"Pergamino húmedo", CAFE_HUMEDO, false},
                           {"Pergamino seco", CAFE_SECO, false}, {"Total pergamino", 0, true}};
-    const double inicioTabla = y - 48;
+    const double inicioTabla = y - 26;
     for (const auto& f : filas) {
         l.texto(col[0] + 8, y + 6, col[1] - col[0], f.nombre, 10.5, f.negrita, f.tipo == CAFE_UVA ? UVA : NEGRO);
+        const int tipoU = f.tipo ? f.tipo : CAFE_SECO;
         for (int p = 0; p < 3; ++p) {
             const double lb = f.tipo ? datos[p]->libras[f.tipo] : datos[p]->librasPergamino();
-            l.texto(col[1 + 2 * p], y + 6, col[2 + 2 * p] - col[1 + 2 * p] - 6, formatoDecimal(lb, 2), 10.5, f.negrita,
-                    NEGRO, ALINEAR_DERECHA);
-            l.texto(col[2 + 2 * p], y + 6, col[3 + 2 * p] - col[2 + 2 * p] - 6, formatoDecimal(aQuintales(lb), 2), 10.5,
-                    f.negrita, NEGRO, ALINEAR_DERECHA);
+            l.texto(col[1 + p], y + 6, col[2 + p] - col[1 + p] - 10, textoPeso(tipoU, lb), 10.5, f.negrita, NEGRO,
+                    ALINEAR_DERECHA);
         }
         y += 30;
         l.linea(izq, y, der, y, GRIS_CLARO);
     }
     l.rectangulo(izq, inicioTabla, der - izq, y - inicioTabla, SIN_COLOR, GRIS, 1.2);
-    for (int i = 1; i < 7; i += 2) l.linea(col[i], inicioTabla, col[i], y, GRIS);
+    for (int i = 1; i < 4; ++i) l.linea(col[i], inicioTabla, col[i], y, GRIS);
     y += 20;
     l.texto(izq, y, der - izq,
             "Facturas del mes: " + std::to_string(mes.comprobantesUva) + " de uva y " +
@@ -510,56 +508,50 @@ Lienzo lienzoInventario(const Empresa& e, const Fecha& hasta, const Inventario& 
     l.texto(izq, 226, der - izq, "Al " + hasta.texto(), 13, false, CAFE, ALINEAR_CENTRO);
 
     // Recuadros: uva y pergamino en bodega.
-    auto recuadro = [&](double x, const char* titulo, uint32_t color, double libras) {
+    // La uva en libras y el pergamino en quintales.
+    auto recuadro = [&](double x, const char* titulo, uint32_t color, int tipo, double libras) {
         l.rectangulo(x, 268, 360, 130, color);
         l.texto(x, 280, 360, titulo, 15, true, BLANCO, ALINEAR_CENTRO);
-        l.texto(x, 310, 360, formatoDecimal(aQuintales(libras), 2) + " qq", 30, true, BLANCO, ALINEAR_CENTRO);
-        l.texto(x, 362, 360, formatoDecimal(libras, 2) + " libras", 13, false, BLANCO, ALINEAR_CENTRO);
+        l.texto(x, 322, 360, textoPeso(tipo, libras), 30, true, BLANCO, ALINEAR_CENTRO);
     };
-    recuadro(izq, "UVA EN BODEGA", UVA, inv.existencia(CAFE_UVA));
-    recuadro(440, "PERGAMINO EN BODEGA", PERGAMINO, inv.existencia(CAFE_HUMEDO) + inv.existencia(CAFE_SECO));
+    recuadro(izq, "UVA EN BODEGA", UVA, CAFE_UVA, inv.existencia(CAFE_UVA));
+    recuadro(440, "PERGAMINO EN BODEGA", PERGAMINO, CAFE_SECO, inv.existencia(CAFE_HUMEDO) + inv.existencia(CAFE_SECO));
 
     double y = 430;
-    const double col[] = {izq, 230, 325, 420, 515, 610, 705, der};
+    const double col[] = {izq, 250, 430, 610, der};
     l.rectangulo(izq, y, der - izq, 26, CAFE);
+    l.texto(col[0] + 8, y + 5, col[1] - col[0], "Tipo de café", 9.5, true, BLANCO);
     const char* grupos[] = {"Comprado", "Vendido", "En bodega"};
-    for (int p = 0; p < 3; ++p) l.texto(col[1 + 2 * p], y + 5, col[3 + 2 * p] - col[1 + 2 * p], grupos[p], 9.5, true, BLANCO, ALINEAR_CENTRO);
+    for (int p = 0; p < 3; ++p) l.texto(col[1 + p], y + 5, col[2 + p] - col[1 + p], grupos[p], 9.5, true, BLANCO, ALINEAR_CENTRO);
     y += 26;
-    l.rectangulo(izq, y, der - izq, 22, CREMA);
-    l.texto(col[0] + 8, y + 4, col[1] - col[0], "Tipo de café", 9.5, true, NEGRO);
-    for (int p = 0; p < 3; ++p) {
-        l.texto(col[1 + 2 * p], y + 4, col[2 + 2 * p] - col[1 + 2 * p] - 6, "Libras", 9.5, true, NEGRO, ALINEAR_DERECHA);
-        l.texto(col[2 + 2 * p], y + 4, col[3 + 2 * p] - col[2 + 2 * p] - 6, "Quintales", 9.5, true, NEGRO, ALINEAR_DERECHA);
-    }
-    y += 22;
-    const double inicioTabla = y - 48;
+    const double inicioTabla = y - 26;
     struct Fila {
         const char* nombre;
         int tipo;  // 0 = total
     };
-    const Fila filas[] = {{"Uva", CAFE_UVA}, {"Pergamino húmedo", CAFE_HUMEDO}, {"Pergamino seco", CAFE_SECO}, {"Total", 0}};
+    const Fila filas[] = {{"Uva", CAFE_UVA}, {"Pergamino húmedo", CAFE_HUMEDO}, {"Pergamino seco", CAFE_SECO},
+                          {"Total pergamino", 0}};
     for (const auto& f : filas) {
         double v[3] = {0, 0, 0};
         for (int t = 1; t <= NUM_TIPOS_CAFE; ++t) {
-            if (f.tipo && t != f.tipo) continue;
+            if (f.tipo ? t != f.tipo : !usaQuintales(t)) continue;
             v[0] += inv.comprado[t];
             v[1] += inv.vendido[t];
             v[2] += inv.existencia(t);
         }
         const bool negrita = f.tipo == 0;
         l.texto(col[0] + 8, y + 6, col[1] - col[0], f.nombre, 10.5, negrita, f.tipo == CAFE_UVA ? UVA : NEGRO);
+        const int tipoU = f.tipo ? f.tipo : CAFE_SECO;
         for (int p = 0; p < 3; ++p) {
             const uint32_t color = (p == 2 && v[2] < -0.005) ? 0xC00000 : NEGRO;
-            l.texto(col[1 + 2 * p], y + 6, col[2 + 2 * p] - col[1 + 2 * p] - 6, formatoDecimal(v[p], 2), 10.5,
-                    negrita || p == 2, color, ALINEAR_DERECHA);
-            l.texto(col[2 + 2 * p], y + 6, col[3 + 2 * p] - col[2 + 2 * p] - 6, formatoDecimal(aQuintales(v[p]), 2), 10.5,
-                    negrita || p == 2, color, ALINEAR_DERECHA);
+            l.texto(col[1 + p], y + 6, col[2 + p] - col[1 + p] - 10, textoPeso(tipoU, v[p]), 10.5, negrita || p == 2,
+                    color, ALINEAR_DERECHA);
         }
         y += 30;
         l.linea(izq, y, der, y, GRIS_CLARO);
     }
     l.rectangulo(izq, inicioTabla, der - izq, y - inicioTabla, SIN_COLOR, GRIS, 1.2);
-    for (int i = 1; i < 7; i += 2) l.linea(col[i], inicioTabla, col[i], y, GRIS);
+    for (int i = 1; i < 4; ++i) l.linea(col[i], inicioTabla, col[i], y, GRIS);
     y += 20;
     // Café de productores guardado (depósitos): está en la bodega pero todavía no es del beneficio.
     if (inv.totalDeposito() > 0.005) {
@@ -569,16 +561,16 @@ Lienzo lienzoInventario(const Empresa& e, const Fecha& hasta, const Inventario& 
         for (int t = 1; t <= NUM_TIPOS_CAFE; ++t) {
             if (inv.enDeposito[t] <= 0.005) continue;
             l.texto(izq + 10, y, 300, nombreTipoCafe(t), 10.5, false, t == CAFE_UVA ? UVA : NEGRO);
-            l.texto(400, y, 200, formatoDecimal(inv.enDeposito[t], 2) + " lb", 10.5, false, NEGRO, ALINEAR_DERECHA);
-            l.texto(610, y, der - 610, formatoDecimal(aQuintales(inv.enDeposito[t]), 2) + " qq", 10.5, true, NEGRO,
-                    ALINEAR_DERECHA);
+            l.texto(610, y, der - 610, textoPeso(t, inv.enDeposito[t]), 10.5, true, NEGRO, ALINEAR_DERECHA);
             y += 22;
         }
         l.linea(izq, y, der, y, GRIS_CLARO);
         y += 6;
         l.texto(izq + 10, y, 300, "Total en bodega (del beneficio + en depósito)", 10.5, true, NEGRO);
-        l.texto(610, y, der - 610, formatoDecimal(aQuintales(inv.total() + inv.totalDeposito()), 2) + " qq", 10.5, true,
-                NEGRO, ALINEAR_DERECHA);
+        const double uva = inv.existencia(CAFE_UVA) + inv.enDeposito[CAFE_UVA];
+        const double perg = inv.total() + inv.totalDeposito() - uva;
+        l.texto(400, y, der - 400, "Uva " + textoPeso(CAFE_UVA, uva) + "   ·   Pergamino " + textoPeso(CAFE_SECO, perg),
+                10.5, true, NEGRO, ALINEAR_DERECHA);
         y += 34;
     }
     l.texto(izq, y, der - izq,

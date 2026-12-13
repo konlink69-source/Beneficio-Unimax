@@ -114,6 +114,8 @@
 #define IDC_F_TARA 1040
 #define IDC_F_ANTERIOR 1041
 #define IDC_F_DESCUENTO 1042
+#define IDC_F_LBL_TARA 1043
+#define IDC_F_LBL_PRECIO 1044
 
 // ---------------------------------------------------------------- Historial
 #define IDC_H_DESDE 1101
@@ -234,6 +236,7 @@
 #define IDC_V_PERIODO 1628
 #define IDC_V_LBL_A 1629
 #define IDC_V_RECIBO 1630
+#define IDC_V_LBL_PRECIO 1631
 
 // ---------------------------------------------------------------- Reportes
 #define IDC_R_DESDE 1701
@@ -436,6 +439,7 @@
 #define IDC_DP_ANULAR 4020
 #define IDC_DP_RESUMEN 4021
 #define IDC_DP_LISTA 4022
+#define IDC_DP_LBL_TARA 4023
 
 // Venta de café en depósito
 #define IDC_LQ_INFO 4101
@@ -452,6 +456,7 @@
 #define IDC_LQ_CAJA 4112
 #define IDC_LQ_DESCUENTO 4113
 #define IDC_LQ_DESC_INFO 4114
+#define IDC_LQ_LBL_PRECIO 4115
 
 // Bitácora
 #define IDC_B_PERIODO 4201
