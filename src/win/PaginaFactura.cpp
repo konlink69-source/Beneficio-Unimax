@@ -224,14 +224,15 @@ private:
         ponerTexto(h_, IDC_F_PRECIO, precios_.tiene(t) ? numeroPrecio(precioEnUnidad(t, precios_.precioLibra[t])) : std::string());
     }
 
-    // La uva se escribe en libras y el pergamino en quintales (peso, tara y precio).
+    // El peso bruto y la tara se escriben siempre en libras (la báscula pesa en libras).
+    // El precio va por libra en la uva y por quintal en el pergamino.
     void ponerUnidad() {
         const int t = tipoActual();
-        comboSeleccionar(h_, IDC_F_UNIDAD, static_cast<LPARAM>(unidadDe(t)));
+        comboSeleccionar(h_, IDC_F_UNIDAD, static_cast<LPARAM>(Unidad::Libras));
         habilitar(h_, IDC_F_UNIDAD, false);
-        ponerTexto(h_, IDC_F_LBL_TARA, std::string("Tara (") + abrevUnidad(t) + ")");
+        ponerTexto(h_, IDC_F_LBL_TARA, "Tara (lb)");
         ponerTexto(h_, IDC_F_LBL_PRECIO, std::string("Precio por ") + nombreUnidad(t));
-        textoGuia(h_, IDC_F_TARA, usaQuintales(t) ? L"0.0000" : L"0.00");
+        textoGuia(h_, IDC_F_TARA, L"0.00");
         if (!taraEditada_) ponerTaraAutomatica();
     }
 
@@ -265,16 +266,16 @@ private:
     void ponerTaraAutomatica() {
         const auto sacos = leerDecimal(h_, IDC_F_SACOS);
         poniendoTara_ = true;
-        ponerTexto(h_, IDC_F_TARA, sacos && *sacos > 0 ? numeroPeso(tipoActual(), redondear(*sacos * pesoSaco(), 2)) : std::string());
+        ponerTexto(h_, IDC_F_TARA, sacos && *sacos > 0 ? numeroLibras(redondear(*sacos * pesoSaco(), 2)) : std::string());
         poniendoTara_ = false;
     }
 
     // Tara escrita (o la calculada con los sacos).
     std::optional<double> taraActual() const {
         if (vacio(h_, IDC_F_TARA)) return 0.0;
-        const auto t = leerDecimal(h_, IDC_F_TARA);  // en la unidad del café
+        const auto t = leerDecimal(h_, IDC_F_TARA);  // en libras
         if (!t) return std::nullopt;
-        return redondear(aLibras(*t, unidadActual()), 2);
+        return redondear(*t, 2);
     }
 
     void actualizarSubtotal() {
@@ -289,10 +290,10 @@ private:
             l.tara = tara ? *tara : 0;
             l.libras = redondear(aLibras(*cantidad, unidadActual()) - l.tara, 2);
             l.descuento = desc ? *desc : 0;
-            info = "Bruto " + textoPeso(tipo, l.bruto()) + " - tara " + textoPeso(tipo, l.tara) + " = neto " +
-                   textoPeso(tipo, l.libras);
+            info = "Bruto " + textoLibras(l.bruto()) + " - tara " + textoLibras(l.tara) + " = neto " + textoLibras(l.libras);
             if (l.descuento > 0)
-                info += " - " + formatoPorcentaje(l.descuento) + " = A PAGAR " + textoPeso(tipo, l.librasPagadas());
+                info += " - " + formatoPorcentaje(l.descuento) + " = A PAGAR " + textoLibras(l.librasPagadas());
+            if (usaQuintales(tipo)) info += " = " + textoPeso(tipo, l.librasPagadas());
             if (!desc) info = "El descuento debe ser un % de 0 a 99.99";
             if (precio && *precio > 0 && l.libras > 0 && desc) sub = formatoLempiras(calcularSubtotal(l.librasPagadas(), *precio));
             colorTexto(IDC_F_PESO_INFO, l.libras > 0 && desc ? tema::CAFE_CLARO : COLOR_ROJO);
@@ -310,7 +311,7 @@ private:
         const auto cantidad = leerDecimal(h_, IDC_F_CANTIDAD);
         const auto precio = precioLibraActual();
         if (!cantidad || *cantidad <= 0) {
-            mostrarAviso(h_, std::string("Escriba el peso del café (en ") + (usaQuintales(tipoActual()) ? "quintales" : "libras") + ").");
+            mostrarAviso(h_, std::string("Escriba el peso bruto del café en libras."));
             enfocar(h_, IDC_F_CANTIDAD);
             return false;
         }
@@ -339,15 +340,13 @@ private:
             return false;
         }
         if (!tara || *tara < 0) {
-            mostrarAviso(h_, std::string("La tara debe ser un número de ") + (usaQuintales(tipoActual()) ? "quintales" : "libras") +
-                                 " (o déjela vacía).");
+            mostrarAviso(h_, std::string("La tara debe ser un número de libras (o déjela vacía)."));
             enfocar(h_, IDC_F_TARA);
             return false;
         }
         const double bruto = redondear(aLibras(*cantidad, unidadActual()), 2);
         if (*tara >= bruto) {
-            mostrarAviso(h_, "La tara (" + textoPeso(tipoActual(), *tara) + ") no puede ser igual o mayor que el peso bruto (" +
-                                 textoPeso(tipoActual(), bruto) + ").");
+            mostrarAviso(h_, "La tara (" + textoLibras(*tara) + ") no puede ser igual o mayor que el peso bruto (" + textoLibras(bruto) + ").");
             enfocar(h_, IDC_F_TARA);
             return false;
         }
@@ -392,7 +391,7 @@ private:
             const auto& l = lineas_[i];
             lvAgregar(h_, IDC_F_LINEAS,
                       {nombreTipoCafe(l.tipoCafe), l.sacos > 0 ? std::to_string(l.sacos) : std::string(),
-                       textoPeso(l.tipoCafe, l.bruto()), textoPeso(l.tipoCafe, l.tara), textoPeso(l.tipoCafe, l.libras),
+                       textoLibras(l.bruto()), textoLibras(l.tara), textoLibras(l.libras),
                        l.descuento > 0 ? formatoPorcentaje(l.descuento) : std::string("-"),
                        textoPeso(l.tipoCafe, l.librasPagadas()), textoPrecio(l.tipoCafe, l.precioLibra),
                        formatoLempiras(l.subtotal)},

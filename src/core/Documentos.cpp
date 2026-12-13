@@ -51,14 +51,14 @@ Documento docComprobanteCompra(const Empresa& e, const Factura& f, const Cliente
     int sacos = 0;
     TablaDocumento t;
     t.nombre = "DETALLE";
-    // Pergamino en quintales y precio por quintal; uva en libras y precio por libra.
+    // Peso neto (de la báscula) en libras. Lo que se paga y el precio: pergamino por quintal, uva por libra.
     const int tipoU = f.categoria == CATEGORIA_UVA ? CAFE_UVA : CAFE_SECO;
     const auto P = [&](double libras) { return N(redondear(pesoEnUnidad(tipoU, libras), 4)); };
-    d.celdas.push_back({"UNIDAD", T(usaQuintales(tipoU) ? "Pesos en quintales (1 qq = 100 lb); precio por quintal."
+    d.celdas.push_back({"UNIDAD", T(usaQuintales(tipoU) ? "Peso neto en libras; A pagar en quintales (1 qq = 100 lb); precio por quintal."
                                                          : "Pesos en libras; precio por libra.")});
     t.formatos = {FMT_TEXTO, FMT_PRECIO, FMT_TEXTO, FMT_PRECIO, FMT_PRECIO, FMT_LEMPIRAS};
     for (const auto& l : f.lineas) {
-        t.filas.push_back({T(nombreTipoCafe(l.tipoCafe)), P(l.libras),
+        t.filas.push_back({T(nombreTipoCafe(l.tipoCafe)), N(redondear(l.libras, 2)),
                            T(l.descuento > 0 ? formatoPorcentaje(l.descuento) : std::string("—")),
                            P(l.librasPagadas()), N(redondear(precioEnUnidad(tipoU, l.precioLibra), 4)), L(l.subtotal)});
         libras += l.libras;
@@ -67,10 +67,10 @@ Documento docComprobanteCompra(const Empresa& e, const Factura& f, const Cliente
         sacos += l.sacos;
     }
     d.tablas.push_back(t);
-    d.celdas.push_back({"TOTAL_BRUTO", P(libras + tara)});
-    d.celdas.push_back({"TOTAL_TARA", P(tara)});
+    d.celdas.push_back({"TOTAL_BRUTO", N(redondear(libras + tara, 2))});
+    d.celdas.push_back({"TOTAL_TARA", N(redondear(tara, 2))});
     d.celdas.push_back({"TOTAL_SACOS", N(sacos)});
-    d.celdas.push_back({"TOTAL_LIBRAS", P(libras)});
+    d.celdas.push_back({"TOTAL_LIBRAS", N(redondear(libras, 2))});
     d.celdas.push_back({"TOTAL_PAGAR", P(pagadas)});
     d.celdas.push_back({"TOTAL", L(f.total)});
     d.celdas.push_back({"PAGADO", L(f.pagado)});

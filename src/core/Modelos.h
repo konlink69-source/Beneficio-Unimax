@@ -84,6 +84,10 @@ inline double precioPorLibra(int tipoCafe, double precioUnidad) {
 std::string numeroPeso(int tipoCafe, double libras);
 // "2.7225 qq" o "272.25 lb".
 std::string textoPeso(int tipoCafe, double libras);
+// La báscula pesa en libras: el peso bruto, la tara y el neto se escriben y se muestran SIEMPRE en libras
+// (también en el pergamino). Solo lo que se paga y el precio del pergamino van en quintales.
+inline std::string numeroLibras(double libras) { return numeroPeso(CAFE_UVA, libras); }
+inline std::string textoLibras(double libras) { return textoPeso(CAFE_UVA, libras); }
 // Precio: 2 decimales, o hasta 4 si hacen falta ("45.1237").
 std::string numeroPrecio(double precio);
 // "L 4,500.00 / qq" o "L 8.50 / lb".

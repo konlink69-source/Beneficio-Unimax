@@ -148,12 +148,13 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
     double finTabla = 0;
     {
         const double col[] = {izq, 182, 222, 296, 346, 420, 482, 564, 648, der};
-        // Pergamino en quintales; uva en libras (una factura no mezcla uva con pergamino).
+        // Pesos de la báscula (bruto, tara, neto) en libras. Lo que se paga y el precio: pergamino en
+        // quintales, uva en libras (una factura no mezcla uva con pergamino).
         const int tipoU = f.categoria == CATEGORIA_UVA ? CAFE_UVA : CAFE_SECO;
         const bool qq = usaQuintales(tipoU);
         const std::string u = abrevUnidad(tipoU);
-        const std::string titulos[] = {"Tipo de café", "Sacos",   "Bruto " + u,  "Tara " + u, "Neto " + u,
-                                       "Desc.",        "A pagar", "Precio/" + u, "Subtotal"};
+        const std::string titulos[] = {"Tipo de café", "Sacos",          "Bruto lb",     "Tara lb", "Neto lb",
+                                       "Desc.",        "A pagar " + u, "Precio/" + u, "Subtotal"};
         constexpr int COLUMNAS = 9;
         y = 418;
         const double altoEnc = 30, altoFila = 26;
@@ -179,9 +180,9 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
                 sacos += ln.sacos;
                 l.texto(col[0] + 6, yf + 6, col[1] - col[0] - 8, nombreTipoCafe(ln.tipoCafe), 9.5);
                 if (ln.sacos > 0) derecha(1, yf + 6, std::to_string(ln.sacos), 9.5, false);
-                derecha(2, yf + 6, numeroPeso(tipoU, ln.bruto()), 9.5, false);
-                derecha(3, yf + 6, numeroPeso(tipoU, ln.tara), 9.5, false);
-                derecha(4, yf + 6, numeroPeso(tipoU, ln.libras), 9.5, true);
+                derecha(2, yf + 6, numeroLibras(ln.bruto()), 9.5, false);
+                derecha(3, yf + 6, numeroLibras(ln.tara), 9.5, false);
+                derecha(4, yf + 6, numeroLibras(ln.libras), 9.5, true);
                 derecha(5, yf + 6, ln.descuento > 0 ? formatoPorcentaje(ln.descuento) : "—", 9.5, false);
                 derecha(6, yf + 6, numeroPeso(tipoU, ln.librasPagadas()), 9.5, true);
                 derecha(7, yf + 6, "L " + precio(precioEnUnidad(tipoU, ln.precioLibra)), 9.5, false);
@@ -193,9 +194,9 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
         l.rectangulo(izq, finFilas, der - izq, 30, CREMA);
         l.texto(col[0] + 6, finFilas + 8, col[1] - col[0] - 8, "TOTALES", 9.5, true, NEGRO);
         if (sacos > 0) derecha(1, finFilas + 8, std::to_string(sacos), 9.5, true);
-        derecha(2, finFilas + 8, numeroPeso(tipoU, neto + tara), 9.5, true);
-        derecha(3, finFilas + 8, numeroPeso(tipoU, tara), 9.5, true);
-        derecha(4, finFilas + 8, numeroPeso(tipoU, neto), 9.5, true);
+        derecha(2, finFilas + 8, numeroLibras(neto + tara), 9.5, true);
+        derecha(3, finFilas + 8, numeroLibras(tara), 9.5, true);
+        derecha(4, finFilas + 8, numeroLibras(neto), 9.5, true);
         derecha(6, finFilas + 8, numeroPeso(tipoU, pagadas), 9.5, true);
         l.texto(col[7], finFilas + 8, col[8] - col[7] - 6, "TOTAL:", 10, true, CAFE, ALINEAR_DERECHA);
         l.texto(col[8], finFilas + 6, col[9] - col[8] - 6, formatoLempiras(f.total), 11.5, true, NEGRO, ALINEAR_DERECHA);
@@ -203,7 +204,7 @@ Lienzo lienzoComprobante(const Empresa& e, const Factura& f, const Cliente& c, i
         l.rectangulo(izq, y, der - izq, finTabla - y, SIN_COLOR, GRIS, 1.2);
         for (int i = 1; i < COLUMNAS; ++i) l.linea(col[i], y, col[i], finTabla, GRIS_CLARO);
         l.texto(izq, finTabla + 4, der - izq,
-                std::string(qq ? "Peso en quintales (1 qq = 100 lb)." : "Peso en libras.") +
+                std::string(qq ? "Peso en libras; se paga por quintal (1 qq = 100 lb)." : "Peso en libras.") +
                     " Neto = peso bruto - tara (sacos)." +
                     (hayDescuento ? std::string(" A pagar = neto - descuento.") : std::string(" Se paga el peso neto.")),
                 8.5, false, GRIS, ALINEAR_DERECHA);
@@ -280,10 +281,9 @@ Lienzo lienzoDeposito(const Empresa& e, const Deposito& d, const Cliente& c, con
 
     // Café recibido (una fila).
     y = 390;
-    // Pergamino en quintales, uva en libras.
-    const std::string u = usaQuintales(d.tipoCafe) ? "(qq)" : "(lb)";
+    // Pesos de la báscula: siempre en libras.
     const double col[] = {izq, 240, 330, 480, 600, der};
-    const std::string titulos[] = {"Tipo de café", "Sacos", "Peso bruto " + u, "Tara " + u, "Peso neto " + u};
+    const std::string titulos[] = {"Tipo de café", "Sacos", "Peso bruto (lb)", "Tara (lb)", "Peso neto (lb)"};
     l.rectangulo(izq, y, der - izq, 30, CAFE);
     for (int i = 0; i < 5; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
     const double yf = y + 30;
@@ -292,9 +292,9 @@ Lienzo lienzoDeposito(const Empresa& e, const Deposito& d, const Cliente& c, con
     };
     l.texto(col[0] + 8, yf + 8, col[1] - col[0] - 10, nombreTipoCafe(d.tipoCafe), 11);
     derecha(1, d.sacos > 0 ? std::to_string(d.sacos) : "", false);
-    derecha(2, numeroPeso(d.tipoCafe, d.bruto()), false);
-    derecha(3, numeroPeso(d.tipoCafe, d.tara), false);
-    derecha(4, numeroPeso(d.tipoCafe, d.libras), true);
+    derecha(2, numeroLibras(d.bruto()), false);
+    derecha(3, numeroLibras(d.tara), false);
+    derecha(4, numeroLibras(d.libras), true);
     l.rectangulo(izq, y, der - izq, 64, SIN_COLOR, GRIS, 1.2);
     for (int i = 1; i < 5; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
 

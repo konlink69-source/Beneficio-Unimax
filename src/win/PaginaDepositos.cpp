@@ -402,12 +402,11 @@ private:
 
     int tipoActual() const { return static_cast<int>(comboDato(h_, IDC_DP_TIPO, CAFE_SECO)); }
 
-    // Pergamino en quintales, uva en libras (peso y tara).
+    // El peso bruto y la tara se escriben siempre en libras (la báscula pesa en libras).
     void ponerUnidad() {
-        const int t = tipoActual();
-        comboSeleccionar(h_, IDC_DP_UNIDAD, static_cast<LPARAM>(unidadDe(t)));
+        comboSeleccionar(h_, IDC_DP_UNIDAD, static_cast<LPARAM>(Unidad::Libras));
         habilitar(h_, IDC_DP_UNIDAD, false);
-        ponerTexto(h_, IDC_DP_LBL_TARA, std::string("Tara (") + abrevUnidad(t) + "):");
+        ponerTexto(h_, IDC_DP_LBL_TARA, "Tara (lb):");
         ponerTaraAutomatica();
     }
 
@@ -416,16 +415,16 @@ private:
         const auto sacos = leerDecimal(h_, IDC_DP_SACOS);
         poniendoTara_ = true;
         ponerTexto(h_, IDC_DP_TARA,
-                   sacos && *sacos > 0 ? numeroPeso(tipoActual(), redondear(*sacos * pesoSaco(), 2)) : std::string());
+                   sacos && *sacos > 0 ? numeroLibras(redondear(*sacos * pesoSaco(), 2)) : std::string());
         poniendoTara_ = false;
     }
 
-    // Tara en libras (se escribe en la unidad del café).
+    // Tara en libras.
     std::optional<double> taraActual() const {
         if (vacio(h_, IDC_DP_TARA)) return 0.0;
         const auto t = leerDecimal(h_, IDC_DP_TARA);
         if (!t) return std::nullopt;
-        return redondear(aLibras(*t, unidadDe(tipoActual())), 2);
+        return redondear(*t, 2);
     }
 
     void actualizarPeso() {
@@ -436,8 +435,8 @@ private:
             const double bruto = aLibras(*cantidad, static_cast<Unidad>(comboDato(h_, IDC_DP_UNIDAD, 0)));
             const double neto = bruto - (tara ? *tara : 0);
             const int t = tipoActual();
-            info = "Bruto " + pesoTexto(t, bruto) + "  -  tara " + pesoTexto(t, tara ? *tara : 0) +
-                   "  =  NETO EN DEPÓSITO " + pesoTexto(t, neto);
+            info = "Bruto " + textoLibras(bruto) + "  -  tara " + textoLibras(tara ? *tara : 0) + "  =  NETO EN DEPÓSITO " +
+                   textoLibras(neto) + (usaQuintales(t) ? " = " + pesoTexto(t, neto) : std::string());
             colorTexto(IDC_DP_PESO_INFO, neto > 0 ? tema::CAFE_CLARO : COLOR_ROJO);
         }
         ponerTexto(h_, IDC_DP_PESO_INFO, info);
@@ -513,15 +512,13 @@ private:
         }
         const auto tara = taraActual();
         if (!tara || *tara < 0) {
-            mostrarAviso(h_, std::string("La tara debe ser un número de ") + (usaQuintales(tipoActual()) ? "quintales" : "libras") +
-                                 " (o déjela vacía).");
+            mostrarAviso(h_, std::string("La tara debe ser un número de libras (o déjela vacía)."));
             enfocar(h_, IDC_DP_TARA);
             return;
         }
         const double bruto = redondear(aLibras(*cantidad, static_cast<Unidad>(comboDato(h_, IDC_DP_UNIDAD, 0))), 2);
         if (*tara >= bruto) {
-            mostrarAviso(h_, "La tara (" + pesoTexto(tipoActual(), *tara) + ") no puede ser igual o mayor que el peso bruto (" +
-                                 pesoTexto(tipoActual(), bruto) + ").");
+            mostrarAviso(h_, "La tara (" + textoLibras(*tara) + ") no puede ser igual o mayor que el peso bruto (" + textoLibras(bruto) + ").");
             enfocar(h_, IDC_DP_TARA);
             return;
         }

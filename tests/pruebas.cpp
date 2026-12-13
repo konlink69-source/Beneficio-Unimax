@@ -94,6 +94,19 @@ static void pruebasUnidades() {
     CHECK_EQ(textoPeso(CAFE_SECO, 500), std::string("5.00 qq"));
     CHECK_EQ(textoPeso(CAFE_HUMEDO, 1250.5), std::string("12.505 qq"));
     CHECK_EQ(textoPeso(CAFE_UVA, 1250.5), std::string("1,250.50 lb"));
+    // El peso de la báscula va siempre en libras (también el pergamino): 500 lb de pergamino seco
+    // con 5 lb de tara y 45 % de descuento = 272.25 lb a pagar = 2.7225 qq.
+    CHECK_EQ(textoLibras(500), std::string("500.00 lb"));
+    CHECK_EQ(numeroLibras(495), std::string("495.00"));
+    {
+        LineaFactura l;
+        l.tipoCafe = CAFE_SECO;
+        l.tara = 5;
+        l.libras = 500 - l.tara;
+        l.descuento = 45;
+        CHECK_EQ(textoLibras(l.bruto()), std::string("500.00 lb"));
+        CHECK_EQ(textoPeso(l.tipoCafe, l.librasPagadas()), std::string("2.7225 qq"));
+    }
     CHECK_EQ(textoPrecio(CAFE_SECO, 45), std::string("L 4,500.00 / qq"));
     CHECK_EQ(textoPrecio(CAFE_UVA, 8.5), std::string("L 8.50 / lb"));
     CHECK_EQ(precioPorLibra(CAFE_SECO, 4512.37), 45.1237);

@@ -118,7 +118,7 @@ BEGIN
     CONTROL         "", IDC_F_FECHA, "SysDateTimePick32", DTS_SHORTDATEFORMAT | WS_TABSTOP, 220, 52, 66, 14
     LTEXT           "", IDC_F_PRECIOS, 292, 52, 262, 17
 
-    GROUPBOX        "2. Café pesado (la uva por libra, el pergamino por quintal; 1 quintal = 100 libras)", IDC_STATIC, 6, 72, 548, 50
+    GROUPBOX        "2. Café pesado (peso en libras; el pergamino se paga por quintal: 1 quintal = 100 libras)", IDC_STATIC, 6, 72, 548, 50
     LTEXT           "Tipo de café", IDC_STATIC, 14, 84, 80, 8
     COMBOBOX        IDC_F_TIPO, 14, 94, 82, 80, COMBO
     LTEXT           "Peso bruto", IDC_STATIC, 102, 84, 90, 8
