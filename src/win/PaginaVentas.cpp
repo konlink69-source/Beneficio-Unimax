@@ -35,7 +35,7 @@ public:
                       {L"Fecha", 56},
                       {L"Comprador", 150},
                       {L"Tipo", 80},
-                      {L"Peso", 72, true},
+                      {L"Peso", 112, true},
                       {L"Total", 80, true},
                       {L"Por cobrar", 76, true}});
         ponerFuente(h_, IDC_V_TOTAL, fuenteNegrita());
@@ -116,10 +116,10 @@ public:
 private:
     int tipoActual() const { return static_cast<int>(comboDato(h_, IDC_V_TIPO, CAFE_SECO)); }
 
-    // Pergamino en quintales (peso y precio), uva en libras.
+    // El peso se escribe siempre en libras; el precio por libra (uva) o por quintal (pergamino).
     void ponerUnidad() {
         const int t = tipoActual();
-        comboSeleccionar(h_, IDC_V_UNIDAD, static_cast<LPARAM>(unidadDe(t)));
+        comboSeleccionar(h_, IDC_V_UNIDAD, static_cast<LPARAM>(Unidad::Libras));
         habilitar(h_, IDC_V_UNIDAD, false);
         ponerTexto(h_, IDC_V_LBL_PRECIO, std::string("Precio/") + abrevUnidad(t) + " (L):");
     }
@@ -135,13 +135,16 @@ private:
         const auto cantidad = leerDecimal(h_, IDC_V_CANTIDAD);
         const auto precio = precioLibraActual();
         if (!cantidad || !precio || *cantidad <= 0 || *precio <= 0) return 0;
-        const double libras = aLibras(*cantidad, unidadDe(tipoActual()));
+        const double libras = *cantidad;  // en libras
         return calcularSubtotal(redondear(libras, 2), *precio);
     }
 
     void actualizarTotal() {
         const Centavos t = totalActual();
-        ponerTexto(h_, IDC_V_TOTAL, t > 0 ? formatoLempiras(t) : std::string());
+        const auto cantidad = leerDecimal(h_, IDC_V_CANTIDAD);
+        std::string total = t > 0 ? formatoLempiras(t) : std::string();
+        if (t > 0 && cantidad && usaQuintales(tipoActual())) total += "  (" + textoPeso(tipoActual(), *cantidad) + ")";
+        ponerTexto(h_, IDC_V_TOTAL, total);
         if (!recibidoEditado_) {
             actualizando_ = true;
             ponerTexto(h_, IDC_V_RECIBIDO, t > 0 ? formatoMonto(t) : std::string());
@@ -171,7 +174,7 @@ private:
         for (const auto& v : ventas_) {
             lvAgregar(h_, IDC_V_LISTA,
                       {std::to_string(v.numero), v.fecha.texto(), v.clienteNombre, nombreTipoCafe(v.tipoCafe),
-                       textoPeso(v.tipoCafe, v.libras), formatoLempiras(v.total),
+                       textoLibrasYQuintales(v.tipoCafe, v.libras), formatoLempiras(v.total),
                        v.anulada ? "Anulada" : (v.saldo > 0 ? formatoLempiras(v.saldo) : "Cobrado")},
                       v.id);
             if (v.anulada) {
@@ -193,7 +196,7 @@ private:
         const auto cantidad = leerDecimal(h_, IDC_V_CANTIDAD);
         const auto precio = precioLibraActual();
         if (!cantidad || *cantidad <= 0) {
-            mostrarAviso(h_, "Escriba el peso vendido.");
+            mostrarAviso(h_, "Escriba el peso vendido, en libras.");
             enfocar(h_, IDC_V_CANTIDAD);
             return;
         }
@@ -218,14 +221,14 @@ private:
         v.clienteId = c.id;
         v.fecha = leerFecha(h_, IDC_V_FECHA);
         v.tipoCafe = static_cast<int>(comboDato(h_, IDC_V_TIPO, CAFE_SECO));
-        v.libras = aLibras(*cantidad, unidadDe(v.tipoCafe));
+        v.libras = redondear(*cantidad, 2);  // en libras
         v.precioLibra = *precio;
         v.recibido = *recibido;
         v.vencimientoSaldo = leerFechaOpc(h_, IDC_V_VENCE);
         v.observaciones = texto(h_, IDC_V_OBS);
         const Centavos total = calcularSubtotal(redondear(v.libras, 2), redondear(v.precioLibra, 4));
         std::string pregunta = "¿Registrar la venta?\n\nComprador: " + c.nombre + "\n" + nombreTipoCafe(v.tipoCafe) + ": " +
-                               textoPeso(v.tipoCafe, v.libras) + " a " + textoPrecio(v.tipoCafe, v.precioLibra) +
+                               textoLibrasYQuintales(v.tipoCafe, v.libras) + " a " + textoPrecio(v.tipoCafe, v.precioLibra) +
                                "\nTotal: " + formatoLempiras(total) + "\nRecibido ahora: " + formatoLempiras(v.recibido);
         if (total - v.recibido > 0) pregunta += "\nQueda por cobrar: " + formatoLempiras(total - v.recibido);
         // Aviso si se vende más de lo que hay en bodega (puede ser café que no se registró como compra).

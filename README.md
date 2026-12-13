@@ -76,7 +76,7 @@ Estas reglas salen de sus respuestas. Si alguna no es correcta, se puede cambiar
 
 - **País:** Honduras. Moneda: Lempiras (L).
 - **DNI:** 13 dígitos (`0801-1990-12345`). El programa revisa el formato: departamento 01–18 y año válido. También acepta **RTN de 14 dígitos** para empresas como las exportadoras.
-- **Unidades:** el **peso bruto, la tara y el peso neto se escriben siempre en libras** (como los da la báscula). La **uva** se paga **por libra**; el **pergamino** (húmedo y seco) **por quintal** (**1 quintal = 100 libras**), y lo que se paga se muestra en quintales. Así aparece en el comprobante, el precio del día, los depósitos, las ventas, los informes y los Excel. Por dentro el programa guarda todo en libras, para que las cuentas no cambien.
+- **Unidades:** el **peso se escribe siempre en libras** (como lo da la báscula): peso bruto, tara, peso neto y lo que se vende, en las ventas y al vender café de un depósito. La **uva** se paga **por libra**; el **pergamino** (húmedo y seco) **por quintal** (**1 quintal = 100 libras**), y lo que se paga se muestra en quintales. Así aparece en el comprobante, el precio del día, los depósitos, las ventas, los informes y los Excel. Por dentro el programa guarda todo en libras, para que las cuentas no cambien.
 - **Tara:** a cada línea se le resta el peso de los sacos (sacos × peso de un saco; 1 lb por defecto, se cambia en
   *Configuración*). Se puede escribir la tara a mano. Peso **neto** = bruto − tara.
 - **Descuento del pergamino:** al pergamino **húmedo** se le descuenta el **52 %** y al **seco** el **45 %** del peso neto

@@ -381,22 +381,29 @@ Lienzo lienzoVenta(const Empresa& e, const Venta& v, const Cliente& c) {
 
     // Café vendido (una fila).
     y = 390;
-    // Pergamino en quintales, uva en libras.
-    const double col[] = {izq, 300, 460, 620, der};
-    const std::string titulos[] = {"Tipo de café", usaQuintales(v.tipoCafe) ? "Peso (qq)" : "Peso (lb)",
-                                   std::string("Precio por ") + nombreUnidad(v.tipoCafe), "Total"};
+    // Peso en libras; el pergamino además en quintales, que es como lleva el precio.
+    const bool qq = usaQuintales(v.tipoCafe);
+    const int ncol = qq ? 5 : 4;
+    const std::vector<double> col = qq ? std::vector<double>{izq, 250, 380, 490, 620, der}
+                                       : std::vector<double>{izq, 300, 460, 620, der};
+    const std::vector<std::string> titulos =
+        qq ? std::vector<std::string>{"Tipo de café", "Peso (lb)", "Quintales", "Precio por quintal", "Total"}
+           : std::vector<std::string>{"Tipo de café", "Peso (lb)", "Precio por libra", "Total"};
     l.rectangulo(izq, y, der - izq, 30, CAFE);
-    for (int i = 0; i < 4; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
+    for (int i = 0; i < ncol; ++i)
+        l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[static_cast<size_t>(i)], 9.5, true, BLANCO, ALINEAR_CENTRO);
     const double yf = y + 30;
     auto derecha = [&](int i, const std::string& t, bool negrita) {
         l.texto(col[i], yf + 8, col[i + 1] - col[i] - 8, t, 11, negrita, NEGRO, ALINEAR_DERECHA);
     };
     l.texto(col[0] + 8, yf + 8, col[1] - col[0] - 10, nombreTipoCafe(v.tipoCafe), 11);
-    derecha(1, numeroPeso(v.tipoCafe, v.libras), false);
-    derecha(2, "L " + precio(precioEnUnidad(v.tipoCafe, v.precioLibra)), false);
-    derecha(3, formatoLempiras(v.total), true);
+    int k = 1;
+    derecha(k++, numeroLibras(v.libras), false);
+    if (qq) derecha(k++, numeroPeso(v.tipoCafe, v.libras), false);
+    derecha(k++, "L " + precio(precioEnUnidad(v.tipoCafe, v.precioLibra)), false);
+    derecha(k, formatoLempiras(v.total), true);
     l.rectangulo(izq, y, der - izq, 64, SIN_COLOR, GRIS, 1.2);
-    for (int i = 1; i < 4; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
+    for (int i = 1; i < ncol; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
 
     // Total en letras y pago.
     y += 84;

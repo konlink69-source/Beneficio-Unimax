@@ -88,6 +88,10 @@ std::string textoPeso(int tipoCafe, double libras);
 // (también en el pergamino). Solo lo que se paga y el precio del pergamino van en quintales.
 inline std::string numeroLibras(double libras) { return numeroPeso(CAFE_UVA, libras); }
 inline std::string textoLibras(double libras) { return textoPeso(CAFE_UVA, libras); }
+// "4,500.00 lb (45.00 qq)" en el pergamino; "4,500.00 lb" en la uva.
+inline std::string textoLibrasYQuintales(int tipoCafe, double libras) {
+    return usaQuintales(tipoCafe) ? textoLibras(libras) + " (" + textoPeso(tipoCafe, libras) + ")" : textoLibras(libras);
+}
 // Precio: 2 decimales, o hasta 4 si hacen falta ("45.1237").
 std::string numeroPrecio(double precio);
 // "L 4,500.00 / qq" o "L 8.50 / lb".

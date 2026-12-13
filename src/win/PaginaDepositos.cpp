@@ -17,7 +17,7 @@ namespace {
 
 // Peso en la unidad del café: pergamino en quintales, uva en libras.
 std::string pesoTexto(int tipoCafe, double libras) {
-    return textoPeso(tipoCafe, libras);
+    return textoLibrasYQuintales(tipoCafe, libras);
 }
 
 // ================================================================ Venta del café en depósito
@@ -51,12 +51,12 @@ protected:
         if (d_.librasVendidas > 0) info += ", ya vendido " + pesoTexto(d_.tipoCafe, d_.librasVendidas);
         info += "\nQueda en depósito: " + pesoTexto(d_.tipoCafe, d_.librasPendientes());
         ponerTexto(h_, IDC_LQ_INFO, info);
-        // Pergamino en quintales (peso y precio), uva en libras.
-        comboSeleccionar(h_, IDC_LQ_UNIDAD, static_cast<LPARAM>(unidadDe(d_.tipoCafe)));
+        // Cuánto vende: siempre en libras. Precio: por quintal (pergamino) o por libra (uva).
+        comboSeleccionar(h_, IDC_LQ_UNIDAD, static_cast<LPARAM>(Unidad::Libras));
         habilitar(h_, IDC_LQ_UNIDAD, false);
-        unidadAnterior_ = unidadDe(d_.tipoCafe);
+        unidadAnterior_ = Unidad::Libras;
         ponerTexto(h_, IDC_LQ_LBL_PRECIO, std::string("Precio por ") + nombreUnidad(d_.tipoCafe) + " (L):");
-        ponerTexto(h_, IDC_LQ_CANTIDAD, numeroPeso(d_.tipoCafe, d_.librasPendientes()));
+        ponerTexto(h_, IDC_LQ_CANTIDAD, numeroLibras(d_.librasPendientes()));
         // Descuento del peso (solo pergamino), el de Configuración; se puede cambiar.
         if (llevaDescuento(d_.tipoCafe)) {
             ponerTexto(h_, IDC_LQ_DESCUENTO, formatoDecimal(repo().descuentoPredeterminado(d_.tipoCafe), 2));
@@ -99,7 +99,7 @@ protected:
                 const auto u = static_cast<Unidad>(comboDato(h_, IDC_LQ_UNIDAD, 0));
                 const double lb = d_.librasPendientes();
                 (void)u;
-                ponerTexto(h_, IDC_LQ_CANTIDAD, numeroPeso(d_.tipoCafe, lb));
+                ponerTexto(h_, IDC_LQ_CANTIDAD, numeroLibras(lb));
                 return true;
             }
             case IDC_LQ_FECHA:
@@ -300,9 +300,9 @@ public:
                       {L"Fecha", 56},
                       {L"Productor", 140},
                       {L"Tipo", 84},
-                      {L"Recibido", 76, true},
-                      {L"Vendido", 76, true},
-                      {L"Queda", 76, true}});
+                      {L"Recibido", 110, true},
+                      {L"Vendido", 110, true},
+                      {L"Queda", 110, true}});
         ponerFuente(h_, IDC_DP_NUMERO, fuenteNegrita());
         colorTexto(IDC_DP_PESO_INFO, tema::CAFE_CLARO);
         textoGuia(h_, IDC_DP_BUSCA, L"Buscar productor por nombre o DNI");
