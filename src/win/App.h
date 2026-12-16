@@ -37,6 +37,7 @@ enum IndicePagina {
     PAG_DEPOSITOS,
     PAG_INICIO,  // panel con el resumen del día (se muestra al abrir)
     PAG_BITACORA,  // historial de quién hizo qué (enlace pequeño abajo del menú)
+    PAG_TRABAJADORES,
     NUM_PAGINAS
 };
 
@@ -104,6 +105,13 @@ public:
     // Recalcula el dinero en caja de hoy (para el encabezado) y devuelve true si está bajo el mínimo.
     bool actualizarCaja();
     bool cajaBaja() const { return cajaBaja_; }
+    // Caja que debe mostrar la pestaña Caja la próxima vez (0 = la que tenga).
+    void pedirCaja(int caja) { cajaPedida_ = caja; }
+    int tomarCajaPedida() {
+        const int c = cajaPedida_;
+        cajaPedida_ = 0;
+        return c;
+    }
     Centavos saldoCaja() const { return saldoCaja_; }
     // Después de un pago: muestra la alerta si la caja quedó bajo el mínimo.
     void avisarCajaBaja(HWND padre);
@@ -127,6 +135,7 @@ private:
     std::wstring archivoPractica() const;
     bool cajaBaja_ = false;
     Centavos saldoCaja_ = 0;
+    int cajaPedida_ = 0;
 };
 
 inline Repositorio& repo() { return App::instancia().repo(); }

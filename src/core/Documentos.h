@@ -46,7 +46,15 @@ Documento docDeudasPendientes(const Empresa& e, const std::vector<Deuda>& deudas
 Documento docReporteCompras(const Empresa& e, const Fecha& desde, const Fecha& hasta,
                             const std::vector<Factura>& facturas, const std::vector<FilaCompra>& filas, int categoria = 0);
 Documento docReporteVentas(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::vector<Venta>& ventas);
-Documento docReporteCaja(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::vector<CierreCaja>& cierres);
+Documento docReporteCaja(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::vector<CierreCaja>& cierres,
+                         int caja = CAJA_CAFE);
+// Movimientos de caja de un período, ya filtrados. "caja" 0 = las dos; "filtro" describe los demás filtros.
+Documento docReporteMovimientos(const Empresa& e, const Fecha& desde, const Fecha& hasta, int caja, const std::string& filtro,
+                                const std::vector<MovimientoCaja>& movimientos);
+// Pagos y anticipos del período (de un trabajador o de todos). "pendientes" = anticipos por descontar hoy.
+Documento docReporteTrabajadores(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::string& trabajador,
+                                 const std::vector<PagoTrabajador>& pagos, const std::vector<AnticipoTrabajador>& anticipos,
+                                 Centavos pendientes);
 
 Documento docReporteGeneral(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::vector<ResumenDia>& dias);
 

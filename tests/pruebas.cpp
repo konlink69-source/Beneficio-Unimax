@@ -2088,15 +2088,48 @@ int main(int argc, char** argv) {
         v.libras = 4500;
         v.precioLibra = 68.5;
         v.total = 30825000;
-        v.recibido = 20000000;
-        v.saldo = v.total - v.recibido;
-        v.vencimientoSaldo = Fecha(2026, 12, 20);
+        v.recibido = v.total;
         v.observaciones = "Entregado en camión placa HAB-1234";
-        Cliente c;
-        c.nombre = "Exportadora de Café del Sur";
-        c.dni = "08019010123456";
-        c.telefono = "2234-5678";
+        Cliente c;  // venta sin comprador: datos en blanco
         std::cout << lienzoJson(lienzoVenta(e, v, c));
+        return 0;
+    }
+    if (argc > 1 && (std::strcmp(argv[1], "--pago") == 0 || std::strcmp(argv[1], "--anticipo") == 0)) {
+        // Comprobantes de trabajador: pruebas --pago | python tools/vista_comprobante.py salida.png
+        Empresa e;
+        e.rtn = "08019002267079";
+        e.direccion = "Marcala, La Paz";
+        Trabajador t;
+        t.nombre = "Pedro López Martínez";
+        t.identidad = "0801-1990-44444";
+        t.cargo = "Patio";
+        AnticipoTrabajador a;
+        a.numero = 3;
+        a.fecha = Fecha(2026, 12, 2);
+        a.hora = "09:15:00";
+        a.monto = 50000;
+        a.trabajadorNombre = t.nombre;
+        a.observaciones = "Para medicinas";
+        if (std::strcmp(argv[1], "--anticipo") == 0) {
+            std::cout << lienzoJson(lienzoAnticipoTrabajador(e, a, t));
+            return 0;
+        }
+        PagoTrabajador p;
+        p.numero = 12;
+        p.fecha = Fecha(2026, 12, 6);
+        p.hora = "17:40:00";
+        p.trabajadorNombre = t.nombre;
+        p.trabajadorIdentidad = t.identidad;
+        p.trabajadorCargo = t.cargo;
+        p.modalidad = PAGO_POR_DIA;
+        p.desde = Fecha(2026, 12, 1);
+        p.hasta = Fecha(2026, 12, 6);
+        p.cantidad = 5.5;
+        p.tarifa = 35000;
+        p.bruto = calcularPagoTrabajador(p.cantidad, p.tarifa);
+        p.anticipos = a.monto;
+        p.neto = p.bruto - p.anticipos;
+        std::cout << lienzoJson(lienzoPagoTrabajador(e, p, {a}));
         return 0;
     }
     if (argc > 1 && std::strcmp(argv[1], "--deposito") == 0) {

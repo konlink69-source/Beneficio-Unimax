@@ -97,6 +97,7 @@ const ItemMenu ITEMS[] = {
     {PAG_PRECIOS, 0xE8EC, "Precio del día", nullptr},
     {PAG_CAJA, 0xE825, "Caja", "DINERO"},
     {PAG_DEUDAS, 0xE8C7, "Deudas", nullptr},
+    {PAG_TRABAJADORES, 0xE77B, "Trabajadores", nullptr},
     {PAG_VENTAS, 0xE7BF, "Ventas", nullptr},
     {PAG_REPORTES, 0xE9D2, "Reportes", "INFORMES"},
     {PAG_CONFIG, 0xE713, "Configuración", nullptr},
@@ -525,6 +526,7 @@ bool crearContenido(HWND h) {
     definiciones[PAG_REPORTES] = {IDD_PAG_REPORTES, crearPaginaReportes};
     definiciones[PAG_CONFIG] = {IDD_PAG_CONFIG, crearPaginaConfiguracion};
     definiciones[PAG_BITACORA] = {IDD_PAG_BITACORA, crearPaginaBitacora};
+    definiciones[PAG_TRABAJADORES] = {IDD_PAG_TRABAJADORES, crearPaginaTrabajadores};
     for (int i = 0; i < NUM_PAGINAS; ++i) {
         auto pagina = definiciones[static_cast<size_t>(i)].second();
         if (!pagina->crear(h, definiciones[static_cast<size_t>(i)].first)) return false;

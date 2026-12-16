@@ -55,7 +55,7 @@ void copiarPlantillas(const std::wstring& origen, const std::wstring& destino) {
 // tenga se guardan en "Plantillas\Anteriores" y se ponen las nuevas.
 //   1 = primeras plantillas    2 = con logo (fachada)    3 = logo de texto con granos de café
 //   4 = comprobante con peso bruto, sacos, tara y peso neto    5 = sin galones (columna de sacos)
-constexpr int VERSION_PLANTILLAS = 7;
+constexpr int VERSION_PLANTILLAS = 8;
 
 void actualizarPlantillasSiHaceFalta(const std::wstring& carpeta) {
     const std::wstring marca = carpeta + L"\\version.txt";
@@ -103,7 +103,8 @@ void extraerPlantillasIncluidas(const std::wstring& destino) {
         {IDR_PLT_FACTURA, L"Factura.xlsx"},         {IDR_PLT_CIERRE_CAJA, L"CierreCaja.xlsx"},
         {IDR_PLT_ESTADO_CUENTA, L"EstadoCuenta.xlsx"}, {IDR_PLT_DEUDAS, L"ReporteDeudas.xlsx"},
         {IDR_PLT_COMPRAS, L"ReporteCompras.xlsx"},  {IDR_PLT_VENTAS, L"ReporteVentas.xlsx"},
-        {IDR_PLT_CAJA, L"ReporteCaja.xlsx"},
+        {IDR_PLT_CAJA, L"ReporteCaja.xlsx"},       {IDR_PLT_GENERAL, L"ReporteGeneral.xlsx"},
+        {IDR_PLT_MOVIMIENTOS, L"ReporteMovimientos.xlsx"}, {IDR_PLT_TRABAJADORES, L"ReporteTrabajadores.xlsx"},
         {IDR_MARCA_PNG1, L"marca_agua_1.png"},    {IDR_MARCA_PNG2, L"marca_agua_2.png"},
     };
     HMODULE modulo = GetModuleHandleW(nullptr);

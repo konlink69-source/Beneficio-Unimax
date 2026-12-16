@@ -412,12 +412,15 @@ Lienzo lienzoVenta(const Empresa& e, const Venta& v, const Cliente& c) {
     const double xe = 480, xv = 640;
     l.texto(xe, y, xv - xe, "Total:", 11, true, CAFE, ALINEAR_DERECHA);
     l.texto(xv, y, der - xv, formatoLempiras(v.total), 12, true, NEGRO, ALINEAR_DERECHA);
-    l.texto(xe, y + 26, xv - xe, "Recibido:", 11, true, CAFE, ALINEAR_DERECHA);
-    l.texto(xv, y + 26, der - xv, formatoLempiras(v.recibido), 12, false, NEGRO, ALINEAR_DERECHA);
-    l.rectangulo(xe, y + 52, der - xe, 34, CREMA);
-    l.texto(xe + 8, y + 60, xv - xe - 8, "Queda debiendo:", 11, true, CAFE, ALINEAR_DERECHA);
-    l.texto(xv, y + 59, der - xv - 8, formatoLempiras(v.saldo), 12.5, true, v.saldo > 0 ? ROJO : NEGRO, ALINEAR_DERECHA);
-    y += 100;
+    // Las ventas de ahora no dejan saldo; solo las de antes (con crédito) muestran lo que quedó debiendo.
+    if (v.saldo > 0) {
+        l.texto(xe, y + 26, xv - xe, "Recibido:", 11, true, CAFE, ALINEAR_DERECHA);
+        l.texto(xv, y + 26, der - xv, formatoLempiras(v.recibido), 12, false, NEGRO, ALINEAR_DERECHA);
+        l.rectangulo(xe, y + 52, der - xe, 34, CREMA);
+        l.texto(xe + 8, y + 60, xv - xe - 8, "Queda debiendo:", 11, true, CAFE, ALINEAR_DERECHA);
+        l.texto(xv, y + 59, der - xv - 8, formatoLempiras(v.saldo), 12.5, true, ROJO, ALINEAR_DERECHA);
+    }
+    y += v.saldo > 0 ? 100 : 72;
     if (v.saldo > 0 && v.vencimientoSaldo) {
         l.texto(izq, y, der - izq, "El comprador pagará el saldo a más tardar el " + v.vencimientoSaldo->texto() + ".", 10.5,
                 false, NEGRO);
@@ -433,6 +436,155 @@ Lienzo lienzoVenta(const Empresa& e, const Venta& v, const Cliente& c) {
     l.linea(520, y, 780, y, NEGRO);
     l.texto(70, y + 6, 260, "Recibido por (comprador)", 10, false, NEGRO, ALINEAR_CENTRO);
     l.texto(520, y + 6, 260, "Entregado por (beneficio)", 10, false, NEGRO, ALINEAR_CENTRO);
+    return l;
+}
+
+// ================================================================ Pagos y anticipos a trabajadores
+namespace {
+// Encabezado común: logo, empresa, título, número, fecha y estado. Devuelve la altura donde seguir.
+double encabezadoTrabajo(Lienzo& l, const Empresa& e, const std::string& titulo, const std::string& etiqueta,
+                         const std::string& numero, const Fecha& fecha, const std::string& hora, bool anulado) {
+    const double izq = 50, der = 800;
+    l.imagen(175, 360, 500, 500, "marca2");
+    l.imagen(245, 28, 360, 138, "logo");
+    double y = 172;
+    if (normalizarBusqueda(e.nombre).find("unimax") == std::string::npos) {
+        l.texto(izq, y, der - izq, e.nombre, 14, true, CAFE, ALINEAR_CENTRO);
+        y += 26;
+    }
+    if (!e.lineaDatos().empty()) l.texto(izq, y, der - izq, e.lineaDatos(), 9, false, GRIS, ALINEAR_CENTRO);
+    y = 222;
+    l.linea(izq, y - 8, der, y - 8, CAFE, 3);
+    l.texto(izq, y, 470, titulo, 15, true, NEGRO);
+    l.rectangulo(izq, y + 28, 330, 30, CAFE);
+    l.texto(izq, y + 32, 330, etiqueta, 12.5, true, BLANCO, ALINEAR_CENTRO);
+    l.texto(520, y, 120, "No.", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(645, y - 4, der - 645, numero, 16, true, ROJO, ALINEAR_DERECHA);
+    l.texto(520, y + 30, 120, "Fecha:", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(645, y + 30, der - 645, fecha.texto() + (hora.size() >= 5 ? "  " + hora.substr(0, 5) : std::string()), 11,
+            false, NEGRO, ALINEAR_DERECHA);
+    if (anulado) l.texto(390, y + 30, 150, "ANULADO", 20, true, ROJO, ALINEAR_CENTRO);
+    return 298;
+}
+
+double datosTrabajador(Lienzo& l, double y, const std::string& nombre, const std::string& identidad,
+                       const std::string& cargo) {
+    const double izq = 50, der = 800;
+    l.texto(izq, y, 150, "Trabajador:", 10.5, true, CAFE);
+    l.texto(205, y - 2, der - 205, nombre, 12);
+    l.linea(205, y + 22, der, y + 22, GRIS_CLARO);
+    y += 34;
+    l.texto(izq, y, 150, "Identidad:", 10.5, true, CAFE);
+    l.texto(205, y - 2, 220, identidad, 12);
+    l.linea(205, y + 22, 430, y + 22, GRIS_CLARO);
+    l.texto(445, y, 80, "Cargo:", 10.5, true, CAFE, ALINEAR_DERECHA);
+    l.texto(535, y - 2, der - 535, cargo, 12);
+    l.linea(535, y + 22, der, y + 22, GRIS_CLARO);
+    return y + 52;
+}
+
+void firmasTrabajo(Lienzo& l) {
+    const double y = 930;
+    l.linea(70, y, 330, y, NEGRO);
+    l.linea(520, y, 780, y, NEGRO);
+    l.texto(70, y + 6, 260, "Recibí conforme (trabajador)", 10, false, NEGRO, ALINEAR_CENTRO);
+    l.texto(520, y + 6, 260, "Entregado por (beneficio)", 10, false, NEGRO, ALINEAR_CENTRO);
+}
+}  // namespace
+
+Lienzo lienzoPagoTrabajador(const Empresa& e, const PagoTrabajador& p, const std::vector<AnticipoTrabajador>& descontados) {
+    Lienzo l;
+    const double izq = 50, der = 800;
+    double y = encabezadoTrabajo(l, e, "COMPROBANTE DE PAGO A TRABAJADOR",
+                                 std::string("PAGO ") + (p.modalidad == PAGO_POR_HORA ? "POR HORA" : "POR DÍA"),
+                                 numeroPagoTrabajador(p.numero), p.fecha, p.hora, p.anulado);
+    y = datosTrabajador(l, y, p.trabajadorNombre, p.trabajadorIdentidad, p.trabajadorCargo);
+
+    // Cálculo: cantidad x tarifa.
+    const std::vector<double> col = {izq, 330, 480, 640, der};
+    const char* titulos[] = {"Período trabajado", p.modalidad == PAGO_POR_HORA ? "Horas" : "Días",
+                             p.modalidad == PAGO_POR_HORA ? "Tarifa por hora" : "Tarifa por día", "Ganado"};
+    l.rectangulo(izq, y, der - izq, 30, CAFE);
+    for (int i = 0; i < 4; ++i) l.texto(col[i], y + 7, col[i + 1] - col[i], titulos[i], 9.5, true, BLANCO, ALINEAR_CENTRO);
+    const double yf = y + 30;
+    std::string periodo = "—";
+    if (p.desde && p.hasta)
+        periodo = p.desde->texto() + " al " + p.hasta->texto();
+    else if (p.desde)
+        periodo = "Desde el " + p.desde->texto();
+    l.texto(col[0] + 8, yf + 8, col[1] - col[0] - 10, periodo, 11);
+    l.texto(col[1], yf + 8, col[2] - col[1] - 8, formatoDecimal(p.cantidad, 2), 11, false, NEGRO, ALINEAR_DERECHA);
+    l.texto(col[2], yf + 8, col[3] - col[2] - 8, formatoLempiras(p.tarifa), 11, false, NEGRO, ALINEAR_DERECHA);
+    l.texto(col[3], yf + 8, col[4] - col[3] - 8, formatoLempiras(p.bruto), 11, true, NEGRO, ALINEAR_DERECHA);
+    l.rectangulo(izq, y, der - izq, 64, SIN_COLOR, GRIS, 1.2);
+    for (int i = 1; i < 4; ++i) l.linea(col[i], y, col[i], y + 64, GRIS_CLARO);
+    y += 84;
+
+    // Anticipos descontados (cada uno completo).
+    if (!descontados.empty()) {
+        l.texto(izq, y, 400, "Anticipos descontados en este pago:", 10.5, true, CAFE);
+        y += 24;
+        for (const auto& a : descontados) {
+            l.texto(izq + 16, y, 420, numeroAnticipoTrabajador(a.numero) + " del " + a.fecha.texto() +
+                                          (a.observaciones.empty() ? std::string() : " (" + a.observaciones + ")"),
+                    10.5);
+            l.texto(480, y, 150, formatoLempiras(a.monto), 10.5, false, NEGRO, ALINEAR_DERECHA);
+            y += 22;
+        }
+        y += 8;
+    }
+
+    const double xe = 440, xv = 640;
+    l.texto(xe, y, xv - xe, "Ganado:", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(xv, y, der - xv, formatoLempiras(p.bruto), 12, false, NEGRO, ALINEAR_DERECHA);
+    l.texto(xe, y + 26, xv - xe, "Menos anticipos:", 11, true, CAFE, ALINEAR_DERECHA);
+    l.texto(xv, y + 26, der - xv, formatoLempiras(p.anticipos), 12, false, NEGRO, ALINEAR_DERECHA);
+    l.rectangulo(xe, y + 52, der - xe, 34, CREMA);
+    l.texto(xe + 8, y + 60, xv - xe - 8, "Entregado:", 11.5, true, CAFE, ALINEAR_DERECHA);
+    l.texto(xv, y + 59, der - xv - 8, formatoLempiras(p.neto), 13, true, NEGRO, ALINEAR_DERECHA);
+    l.texto(izq, y, 360, "Entregado en letras:", 10, true, CAFE);
+    l.parrafo(izq, y + 22, 370, 60, montoEnLetras(p.neto), 10.5);
+    y += 104;
+    l.texto(izq, y, der - izq, "Pagado de la caja de operaciones y administración.", 9.5, false, GRIS);
+    y += 24;
+    if (!p.observaciones.empty()) {
+        l.texto(izq, y, 120, "Observaciones:", 10, true, CAFE);
+        l.parrafo(175, y, der - 175, 40, p.observaciones, 10.5);
+        y += 44;
+    }
+    if (p.anulado && !p.motivoAnulacion.empty())
+        l.texto(izq, y, der - izq, "Motivo de la anulación: " + p.motivoAnulacion, 10.5, true, ROJO);
+    firmasTrabajo(l);
+    return l;
+}
+
+Lienzo lienzoAnticipoTrabajador(const Empresa& e, const AnticipoTrabajador& a, const Trabajador& t) {
+    Lienzo l;
+    const double izq = 50, der = 800;
+    double y = encabezadoTrabajo(l, e, "COMPROBANTE DE ANTICIPO", "ANTICIPO DE SALARIO", numeroAnticipoTrabajador(a.numero),
+                                 a.fecha, a.hora, a.anulado);
+    y = datosTrabajador(l, y, a.trabajadorNombre.empty() ? t.nombre : a.trabajadorNombre, t.identidad, t.cargo);
+    const double xe = 440, xv = 640;
+    l.rectangulo(xe, y, der - xe, 34, CREMA);
+    l.texto(xe + 8, y + 8, xv - xe - 8, "Monto entregado:", 11.5, true, CAFE, ALINEAR_DERECHA);
+    l.texto(xv, y + 7, der - xv - 8, formatoLempiras(a.monto), 13, true, NEGRO, ALINEAR_DERECHA);
+    l.texto(izq, y, 360, "En letras:", 10, true, CAFE);
+    l.parrafo(izq, y + 22, 370, 60, montoEnLetras(a.monto), 10.5);
+    y += 90;
+    std::string estado = a.anulado ? "Anulado." : a.pagoId ? "Ya se descontó en el pago " + numeroPagoTrabajador(a.pagoNumero) + "."
+                                                           : "Se descontará completo en un próximo pago.";
+    l.texto(izq, y, der - izq, estado, 10.5, true, a.anulado ? ROJO : NEGRO);
+    y += 26;
+    l.texto(izq, y, der - izq, "Entregado de la caja de operaciones y administración.", 9.5, false, GRIS);
+    y += 26;
+    if (!a.observaciones.empty()) {
+        l.texto(izq, y, 120, "Observaciones:", 10, true, CAFE);
+        l.parrafo(175, y, der - 175, 40, a.observaciones, 10.5);
+        y += 44;
+    }
+    if (a.anulado && !a.motivoAnulacion.empty())
+        l.texto(izq, y, der - izq, "Motivo de la anulación: " + a.motivoAnulacion, 10.5, true, ROJO);
+    firmasTrabajo(l);
     return l;
 }
 

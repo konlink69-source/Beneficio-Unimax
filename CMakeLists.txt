@@ -85,6 +85,7 @@ if(WIN32)
         src/win/PaginaVentas.cpp
         src/win/PaginaDepositos.cpp
         src/win/PaginaBitacora.cpp
+        src/win/PaginaTrabajadores.cpp
         src/win/PaginaReportes.cpp
         src/win/PaginaConfiguracion.cpp
         src/win/app.rc

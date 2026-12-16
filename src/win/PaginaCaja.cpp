@@ -1,4 +1,5 @@
-// Pestaña "Caja": saldo del día anterior, entradas, salidas, dinero contado y cierre.
+// Pestaña "Caja": las dos cajas (compra de café y operaciones), cada una con su apertura, entradas, salidas,
+// dinero contado y cierre. Se elige cuál ver arriba.
 #include "core/Documentos.h"
 #include "win/App.h"
 #include "win/Dialogos.h"
@@ -19,6 +20,9 @@ public:
 
     void alIniciar() override {
         controlEstirable_ = IDC_K_LISTA;
+        comboAgregar(h_, IDC_K_CAJA, nombreCaja(CAJA_CAFE), CAJA_CAFE);
+        comboAgregar(h_, IDC_K_CAJA, nombreCaja(CAJA_OPERACIONES), CAJA_OPERACIONES);
+        comboSeleccionar(h_, IDC_K_CAJA, CAJA_CAFE);
         configurarFecha(h_, IDC_K_FECHA);
         ponerFecha(h_, IDC_K_FECHA, Fecha::hoy());
         lvConfigurar(h_, IDC_K_LISTA,
@@ -41,10 +45,20 @@ public:
         ponerFuente(h_, IDC_K_CUENTAS, fuenteNegrita());
     }
 
-    void alMostrar() override { cargar(true); }
+    void alMostrar() override {
+        // Desde Inicio se puede pedir ver una caja en particular.
+        if (const int c = App::instancia().tomarCajaPedida()) comboSeleccionar(h_, IDC_K_CAJA, c);
+        cargar(true);
+    }
 
     bool alComando(int id, int codigo) override {
         switch (id) {
+            case IDC_K_CAJA:
+                if (codigo == CBN_SELCHANGE) cargar(true);
+                return true;
+            case IDC_K_TRASPASO:
+                if (dialogoTraspaso(h_, leerFecha(h_, IDC_K_FECHA), caja())) cargar(false);
+                return true;
             case IDC_K_HOY:
                 ponerFecha(h_, IDC_K_FECHA, Fecha::hoy());
                 cargar(true);
@@ -62,7 +76,7 @@ public:
                 reabrir();
                 return true;
             case IDC_K_MOV:
-                if (dialogoMovimiento(h_, leerFecha(h_, IDC_K_FECHA))) cargar(false);
+                if (dialogoMovimiento(h_, leerFecha(h_, IDC_K_FECHA), caja())) cargar(false);
                 return true;
             case IDC_K_ELIMINAR:
                 eliminar();
@@ -91,9 +105,12 @@ public:
     }
 
 private:
+    int caja() const { return static_cast<int>(comboDato(h_, IDC_K_CAJA, CAJA_CAFE)); }
+
     void cargar(bool limpiarContado) {
         const Fecha f = leerFecha(h_, IDC_K_FECHA);
-        resumen_ = repo().resumenCaja(f);
+        const int k = caja();
+        resumen_ = repo().resumenCaja(f, k);
         ponerTexto(h_, IDC_K_INICIAL, formatoLempiras(resumen_.cierre ? resumen_.cierre->saldoInicial : resumen_.saldoInicial));
         ponerTexto(h_, IDC_K_INGRESOS, formatoLempiras(resumen_.ingresos));
         ponerTexto(h_, IDC_K_EGRESOS, formatoLempiras(resumen_.egresos));
@@ -101,7 +118,8 @@ private:
 
         const bool cerrada = resumen_.cierre.has_value();
         if (cerrada) {
-            ponerTexto(h_, IDC_K_ESTADO, "CAJA CERRADA (" + resumen_.cierre->hora.substr(0, 5) + ")");
+            ponerTexto(h_, IDC_K_ESTADO, resumen_.cierre->combinado ? "CERRADA (con las dos cajas juntas)"
+                                                                  : "CAJA CERRADA (" + resumen_.cierre->hora.substr(0, 5) + ")");
             colorTexto(IDC_K_ESTADO, COLOR_ROJO);
             ponerTexto(h_, IDC_K_CONTADO, formatoMonto(resumen_.cierre->efectivoContado));
             ponerTexto(h_, IDC_K_NOTAS, resumen_.cierre->notas);
@@ -139,28 +157,36 @@ private:
         }
         soloLectura(h_, IDC_K_APERTURA, cerrada || resumen_.bloqueada);
         habilitar(h_, IDC_K_ABRIR, !cerrada && !resumen_.bloqueada);
-        // Entradas y salidas de cada cuenta.
-        auto cuenta = [&](const char* nombre, int i) {
-            return std::string(nombre) + ":  entradas " + formatoLempiras(resumen_.ingresosCuenta[i]) + ",  salidas " +
-                   formatoLempiras(resumen_.egresosCuenta[i]);
-        };
-        ponerTexto(h_, IDC_K_CUENTAS, cuenta("Uva", CATEGORIA_UVA) + "        " + cuenta("Pergamino", CATEGORIA_PERGAMINO) +
-                                          "        " + cuenta("Otros", 0));
+        // Caja de café: salidas por cuenta (uva y pergamino). Caja de operaciones: qué se registra en ella.
+        if (k == CAJA_CAFE) {
+            auto cuenta = [&](const char* nombre, int i) {
+                return std::string(nombre) + " +" + formatoLempiras(resumen_.ingresosCuenta[i]) + " −" +
+                       formatoLempiras(resumen_.egresosCuenta[i]);
+            };
+            ponerTexto(h_, IDC_K_CUENTAS, cuenta("Uva", CATEGORIA_UVA) + "   " + cuenta("Pergamino", CATEGORIA_PERGAMINO));
+        } else {
+            ponerTexto(h_, IDC_K_CUENTAS, "Préstamos, adelantos, abonos y pagos a trabajadores.");
+        }
         soloLectura(h_, IDC_K_CONTADO, cerrada || resumen_.bloqueada);
         soloLectura(h_, IDC_K_NOTAS, cerrada || resumen_.bloqueada);
         habilitar(h_, IDC_K_CERRAR, !resumen_.bloqueada);
-        habilitar(h_, IDC_K_REABRIR, cerrada);
+        habilitar(h_, IDC_K_REABRIR, cerrada && !resumen_.cierre->combinado);
         habilitar(h_, IDC_K_MOV, !resumen_.bloqueada);
+        habilitar(h_, IDC_K_TRASPASO, !resumen_.bloqueada);
         habilitar(h_, IDC_K_ELIMINAR, !resumen_.bloqueada);
         actualizarDiferencia();
 
         std::string aviso;
         if (!resumen_.cierreAnterior)
-            aviso = "Primer día de uso: el saldo inicial es el \"Saldo inicial de la caja\" de la pestaña Configuración.";
-        if (const auto pendiente = repo().diaSinCerrar(f))
+            aviso = k == CAJA_CAFE
+                        ? "Primer día de uso: el saldo inicial es el \"Saldo inicial de la caja\" de la pestaña Configuración."
+                        : "Primer día de esta caja: empieza en cero. Ponga el dinero con \"Entrada / salida manual\" o con un traspaso.";
+        if (const auto pendiente = repo().diaSinCerrar(f, k))
             aviso = "¡Atención! La caja del " + pendiente->texto() +
                     " no se cerró; sus movimientos ya están sumados en el saldo inicial de este día.";
-        if (f == Fecha::hoy()) {
+        if ((resumen_.cierre ? resumen_.cierre->efectivoContado : resumen_.esperado) < 0)
+            aviso = "¡Atención! Esta caja está en negativo." + (aviso.empty() ? "" : "\n" + aviso);
+        if (f == Fecha::hoy() && k == CAJA_CAFE) {
             App::instancia().actualizarCaja();
             if (App::instancia().cajaBaja())
                 aviso = "¡Atención! Hay " + formatoLempiras(resumen_.cierre ? resumen_.cierre->efectivoContado : resumen_.esperado) +
@@ -171,7 +197,8 @@ private:
 
         lvLimpiar(h_, IDC_K_LISTA);
         colores_.clear();
-        for (const auto& m : repo().movimientos(f)) {
+        movimientos_ = repo().movimientos(f, k);
+        for (const auto& m : movimientos_) {
             const bool entrada = m.tipo == TipoMovimiento::Ingreso;
             lvAgregar(h_, IDC_K_LISTA,
                       {m.hora.substr(0, 5), entrada ? "Entrada" : "Salida", nombreCuenta(m.categoria),
@@ -215,12 +242,12 @@ private:
             return;
         }
         const Centavos diferencia = *contado - resumen_.esperado;
-        std::string pregunta = "¿Cerrar la caja del " + f.texto() + "?\n\nDebe haber: " + formatoLempiras(resumen_.esperado) +
+        std::string pregunta = "¿Cerrar la " + std::string(nombreCaja(caja())) + " del " + f.texto() + "?\n\nDebe haber: " + formatoLempiras(resumen_.esperado) +
                                "\nContado: " + formatoLempiras(*contado) + "\nDiferencia: " + formatoLempiras(diferencia) +
                                "\n\nDespués del cierre no se pueden registrar más movimientos con esa fecha "
                                "(salvo que reabra la caja). Lo contado será el saldo inicial del día siguiente.";
         if (!confirmar(h_, pregunta)) return;
-        if (!intentar(h_, [&] { repo().cerrarCaja(f, *contado, texto(h_, IDC_K_NOTAS)); })) return;
+        if (!intentar(h_, [&] { repo().cerrarCaja(f, *contado, texto(h_, IDC_K_NOTAS), caja()); })) return;
         // Respaldo con fecha en Google Drive (en segundo plano, no hay que esperar).
         App::instancia().respaldoAutomatico();
         Nube::instancia().respaldoCierreCaja();
@@ -241,21 +268,49 @@ private:
                                        "cierre anterior (" + formatoLempiras(resumen_.saldoAnterior) + "). Diferencia: " +
                                        formatoLempiras(dif) + ".\n\n¿Registrar la apertura de todas formas?"))
             return;
-        if (intentar(h_, [&] { repo().registrarApertura(f, *monto); })) cargar(false);
+        if (intentar(h_, [&] { repo().registrarApertura(f, *monto, caja()); })) cargar(false);
     }
 
     void reabrir() {
         const Fecha f = leerFecha(h_, IDC_K_FECHA);
-        if (!confirmar(h_, "¿Reabrir la caja del " + f.texto() + "? Se borrará el cierre y podrá registrar movimientos de nuevo."))
+        if (!confirmar(h_, "¿Reabrir la " + std::string(nombreCaja(caja())) + " del " + f.texto() +
+                               "? Se borrará el cierre y podrá registrar movimientos de nuevo."))
             return;
         if (!autorizar(h_, "reabrir la caja")) return;
-        if (intentar(h_, [&] { repo().reabrirCaja(f); })) cargar(false);
+        if (intentar(h_, [&] { repo().reabrirCaja(f, caja()); })) cargar(false);
     }
 
     void eliminar() {
         const long id = static_cast<long>(lvDatoSeleccionado(h_, IDC_K_LISTA, 0));
         if (!id) {
-            mostrarAviso(h_, "Seleccione en la lista el movimiento que desea eliminar.");
+            mostrarAviso(h_, "Seleccione en la lista el movimiento que desea eliminar o anular.");
+            return;
+        }
+        const MovimientoCaja* m = nullptr;
+        for (const auto& x : movimientos_)
+            if (x.id == id) m = &x;
+        if (!m) return;
+        // Traspaso: se anula (quedan a la vista el traspaso y su devolución).
+        if (m->origen == "TRASPASO") {
+            if (!confirmar(h_, "¿Anular el " + m->referencia + " por " + formatoLempiras(m->monto) +
+                                   "? El dinero regresa a la caja de donde salió (con fecha de hoy)."))
+                return;
+            if (!autorizar(h_, "anular un traspaso entre cajas")) return;
+            if (intentarConSaldo(h_, [&] { repo().anularTraspaso(id, Fecha::hoy()); })) cargar(false);
+            return;
+        }
+        if (m->origen == "PAGO_TRABAJADOR" || m->origen == "ANTICIPO") {
+            mostrarInfo(h_, "Este movimiento es de " + m->referencia +
+                                ". Se anula en la pestaña Trabajadores (así el pago o el anticipo queda anulado también).");
+            return;
+        }
+        if (m->origen == "PRESTAMO" || m->origen == "ABONO") {
+            mostrarInfo(h_, "Este movimiento es de una deuda (" + m->referencia +
+                                "). Se anula en la pestaña Deudas: anulando el abono o la deuda.");
+            return;
+        }
+        if (m->origen == "ANULACION") {
+            mostrarInfo(h_, "Es una anulación: deja a la vista que algo se devolvió. No se borra.");
             return;
         }
         // Pago de un comprobante: se borra el comprobante completo (si no, la caja y la factura no cuadran).
@@ -273,11 +328,13 @@ private:
     void imprimir() {
         const Fecha f = leerFecha(h_, IDC_K_FECHA);
         Documento doc;
-        if (intentar(h_, [&] { doc = docCierreCaja(repo().empresa(), repo().resumenCaja(f), repo().movimientos(f)); }))
+        const int k = caja();
+        if (intentar(h_, [&] { doc = docCierreCaja(repo().empresa(), repo().resumenCaja(f, k), repo().movimientos(f, k)); }))
             generarYMostrar(h_, doc);
     }
 
     ResumenCaja resumen_;
+    std::vector<MovimientoCaja> movimientos_;
     std::map<LPARAM, COLORREF> colores_;
 };
 

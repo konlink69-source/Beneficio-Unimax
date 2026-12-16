@@ -39,6 +39,8 @@ public:
         datos_ = calcularPanel(repo().detalleCompras(inicioCosecha(hoy), hoy), hoy);
         caja_ = repo().resumenCaja(hoy);
         saldoCaja_ = caja_.cierre ? caja_.cierre->efectivoContado : caja_.esperado;
+        const ResumenCaja oper = repo().resumenCaja(hoy, CAJA_OPERACIONES);
+        saldoOperaciones_ = oper.cierre ? oper.cierre->efectivoContado : oper.esperado;
         minimo_ = App::instancia().minimoCaja();
         rec_ = repo().recordatorio(hoy);
         inventario_ = repo().inventario(hoy);
@@ -213,13 +215,14 @@ private:
 
     void tarjetaCaja(HDC dc, const RECT& r) {
             const bool baja = saldoCaja_ < minimo_;
-            indicador(dc, r, Z_CAJA, "Caja", caja_.cierre ? "Cerrada con" : "Hay en caja", formatoLempiras(saldoCaja_),
-                      baja ? tema::ROJO : tema::VERDE,
+            // Las dos cajas: la de compra de café en grande y la de operaciones al lado.
+            indicador(dc, r, Z_CAJA, "Cajas", caja_.cierre ? "Compra de café (cerrada con)" : "Compra de café",
+                      formatoLempiras(saldoCaja_), baja ? tema::ROJO : tema::VERDE,
                       saldoCaja_ < 0 ? std::string("¡En negativo! Revise la caja.")
                       : baja ? "¡Caja baja! El mínimo es " + formatoLempiras(minimo_) : "Mínimo " + formatoLempiras(minimo_),
-                      {{"Inicial", formatoLempiras(caja_.saldoInicial)},
-                       {"Entradas", formatoLempiras(caja_.ingresos), tema::VERDE},
-                       {"Salidas", formatoLempiras(caja_.egresos), tema::ROJO}});
+                      {{"Operaciones", formatoLempiras(saldoOperaciones_), saldoOperaciones_ < 0 ? tema::ROJO : tema::TEXTO},
+                       {"Entradas café", formatoLempiras(caja_.ingresos), tema::VERDE},
+                       {"Salidas café", formatoLempiras(caja_.egresos), tema::ROJO}});
     }
 
     void tarjetaDeudas(HDC dc, const RECT& r) {
@@ -455,6 +458,7 @@ private:
     DatosPanel datos_;
     ResumenCaja caja_;
     Centavos saldoCaja_ = 0;
+    Centavos saldoOperaciones_ = 0;
     Centavos minimo_ = 0;
     Recordatorio rec_;
     Inventario inventario_;

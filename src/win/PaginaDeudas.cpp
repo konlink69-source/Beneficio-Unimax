@@ -162,10 +162,11 @@ private:
         std::string aviso = "¿Anular la deuda #" + std::to_string(id) + " de " + d->clienteNombre + " por " +
                             formatoLempiras(d->monto) + "?";
         if (d->afectoCaja)
-            aviso += "\n\nComo esta deuda movió dinero de caja, se registrará el movimiento contrario en la caja de HOY.";
+            aviso += "\n\nComo esta deuda movió dinero de caja, se registrará el movimiento contrario en la " +
+                     std::string(nombreCaja(d->caja())) + ", con fecha de HOY.";
         if (!confirmar(h_, aviso)) return;
         if (!autorizar(h_, "anular una deuda")) return;
-        if (intentar(h_, [&] { repo().anularDeuda(id, Fecha::hoy()); })) cargar();
+        if (intentarConSaldo(h_, [&] { repo().anularDeuda(id, Fecha::hoy()); })) cargar();
     }
 
     std::vector<Deuda> deudas_;

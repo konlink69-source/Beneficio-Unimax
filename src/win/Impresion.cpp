@@ -570,9 +570,9 @@ void verConstanciaDeposito(HWND padre, long depositoId) {
 void verReciboVenta(HWND padre, const Venta& v) {
     Lienzo l;
     if (!intentar(padre, [&] {
-            const auto c = repo().clientePorId(v.clienteId);
-            if (!c) throw ErrorNegocio("El comprador de la venta no existe.");
-            l = lienzoVenta(repo().empresa(), v, *c);
+            // Venta sin comprador: los datos quedan en blanco (se pueden llenar a mano).
+            const auto c = v.clienteNombre.empty() ? std::nullopt : repo().clientePorId(v.clienteId);
+            l = lienzoVenta(repo().empresa(), v, c.value_or(Cliente{}));
         }))
         return;
     const std::wstring titulo = L"Recibo de venta No. " + std::to_wstring(v.numero);
@@ -586,6 +586,49 @@ void verReciboVenta(HWND padre, const Venta& v) {
                            mostrarInfo(h, "El recibo se envió a la impresora \"" + U(impresora) + "\".");
                        }});
     mostrarLienzo(padre, l, titulo, std::move(botones));
+}
+
+namespace {
+void mostrarLienzoImprimible(HWND padre, const Lienzo& l, const std::wstring& titulo) {
+    std::vector<BotonVisor> botones;
+    botones.push_back({L"Imprimir", 110, [l, titulo](HWND h) {
+                           const std::wstring impresora = impresoraConfigurada();
+                           if (impresora.empty()) throw ErrorNegocio("No hay una impresora conectada.");
+                           std::string error;
+                           CursorEspera espera;
+                           if (!imprimirLienzo(l, impresora, 1, titulo, std::wstring(), error)) throw std::runtime_error(error);
+                           mostrarInfo(h, "El comprobante se envió a la impresora \"" + U(impresora) + "\".");
+                           repo().anotar("Impresión", "Imprimió " + U(titulo), "Impresora: " + U(impresora));
+                       }});
+    mostrarLienzo(padre, l, titulo, std::move(botones));
+}
+}  // namespace
+
+void verComprobantePago(HWND padre, long pagoId) {
+    Lienzo l;
+    std::wstring titulo;
+    if (!intentar(padre, [&] {
+            const auto p = repo().pagoTrabajadorPorId(pagoId);
+            if (!p) throw ErrorNegocio("El pago no existe.");
+            l = lienzoPagoTrabajador(repo().empresa(), *p, repo().anticiposDePago(pagoId));
+            titulo = L"Pago " + W(numeroPagoTrabajador(p->numero)) + L" - " + W(p->trabajadorNombre);
+        }))
+        return;
+    mostrarLienzoImprimible(padre, l, titulo);
+}
+
+void verComprobanteAnticipo(HWND padre, long anticipoId) {
+    Lienzo l;
+    std::wstring titulo;
+    if (!intentar(padre, [&] {
+            const auto a = repo().anticipoPorId(anticipoId);
+            if (!a) throw ErrorNegocio("El anticipo no existe.");
+            const auto t = repo().trabajadorPorId(a->trabajadorId);
+            l = lienzoAnticipoTrabajador(repo().empresa(), *a, t.value_or(Trabajador{}));
+            titulo = L"Anticipo " + W(numeroAnticipoTrabajador(a->numero)) + L" - " + W(a->trabajadorNombre);
+        }))
+        return;
+    mostrarLienzoImprimible(padre, l, titulo);
 }
 
 void generarReporteGeneral(HWND padre, const Fecha& hasta) {

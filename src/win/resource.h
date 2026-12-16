@@ -42,6 +42,11 @@
 #define IDD_PAG_DEPOSITOS 239
 #define IDD_LIQUIDAR 240
 #define IDD_PAG_BITACORA 241
+#define IDD_PAG_TRABAJADORES 242
+#define IDD_TRABAJADOR 243
+#define IDD_PAGO_TRABAJADOR 244
+#define IDD_ANTICIPO 245
+#define IDD_TRASPASO 246
 
 // ---------------------------------------------------------------- Menú
 #define IDM_RESPALDAR 40001
@@ -67,6 +72,9 @@
 #define IDR_PLT_COMPRAS 304
 #define IDR_PLT_VENTAS 305
 #define IDR_PLT_CAJA 306
+#define IDR_PLT_GENERAL 307
+#define IDR_PLT_MOVIMIENTOS 308
+#define IDR_PLT_TRABAJADORES 309
 
 // Logo para el encabezado de la ventana, logo del comprobante y marcas de agua
 #define IDB_LOGO 310
@@ -204,6 +212,8 @@
 #define IDC_K_ABRIR 1520
 #define IDC_K_APERTURA_INFO 1521
 #define IDC_K_CUENTAS 1522
+#define IDC_K_CAJA 1523
+#define IDC_K_TRASPASO 1524
 
 // ---------------------------------------------------------------- Ventas
 #define IDC_V_DNI 1601
@@ -258,6 +268,10 @@
 #define IDC_R_LBL_A 1717
 #define IDC_R_INVENTARIO 1718
 #define IDC_R_CUENTA 1719
+#define IDC_R_CAJA_SEL 1720
+#define IDC_R_MOVS 1721
+#define IDC_R_TIPO_MOV 1722
+#define IDC_R_ORIGEN 1723
 
 // ---------------------------------------------------------------- Configuración
 #define IDC_G_EMPRESA 1801
@@ -470,6 +484,66 @@
 #define IDC_B_LISTA 4209
 #define IDC_B_DETALLE_LBL 4210
 #define IDC_B_DETALLE 4211
+
+// Trabajadores (pestaña)
+#define IDC_W_LISTA 4301
+#define IDC_W_NUEVO 4302
+#define IDC_W_EDITAR 4303
+#define IDC_W_ACTIVAR 4304
+#define IDC_W_INACTIVOS 4305
+#define IDC_W_NOMBRE 4306
+#define IDC_W_RESUMEN 4307
+#define IDC_W_PAGAR 4308
+#define IDC_W_ANTICIPO 4309
+#define IDC_W_PERIODO 4310
+#define IDC_W_DESDE 4311
+#define IDC_W_A 4312
+#define IDC_W_HASTA 4313
+#define IDC_W_SOLO 4314
+#define IDC_W_VER 4315
+#define IDC_W_ANULAR 4316
+#define IDC_W_REPORTE 4317
+#define IDC_W_HIST 4318
+#define IDC_W_TOTALES 4319
+
+// Datos del trabajador
+#define IDC_TJ_NOMBRE 4401
+#define IDC_TJ_IDENTIDAD 4402
+#define IDC_TJ_TELEFONO 4403
+#define IDC_TJ_CARGO 4404
+#define IDC_TJ_DIA 4405
+#define IDC_TJ_HORA 4406
+#define IDC_TJ_ACTIVO 4407
+
+// Pago a trabajador
+#define IDC_PT_TRAB 4501
+#define IDC_PT_FECHA 4502
+#define IDC_PT_DIA 4503
+#define IDC_PT_HORA 4504
+#define IDC_PT_DESDE 4505
+#define IDC_PT_HASTA 4506
+#define IDC_PT_LBL_CANT 4507
+#define IDC_PT_CANTIDAD 4508
+#define IDC_PT_TARIFA 4509
+#define IDC_PT_ANTICIPOS 4510
+#define IDC_PT_CALCULO 4511
+#define IDC_PT_OBS 4512
+#define IDC_PT_CAJA 4513
+
+// Anticipo a trabajador
+#define IDC_AT_TRAB 4601
+#define IDC_AT_FECHA 4602
+#define IDC_AT_MONTO 4603
+#define IDC_AT_OBS 4604
+#define IDC_AT_INFO 4605
+
+// Traspaso entre cajas
+#define IDC_TR_INFO 4701
+#define IDC_TR_DE_CAFE 4702
+#define IDC_TR_DE_OPER 4703
+#define IDC_TR_SALDOS 4704
+#define IDC_TR_MONTO 4705
+#define IDC_TR_CONCEPTO 4706
 
 // Control de pestañas de la ventana principal.
 #define IDC_PESTANAS 3000

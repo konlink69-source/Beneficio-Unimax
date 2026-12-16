@@ -1,5 +1,6 @@
 #include "core/Documentos.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "core/Identificacion.h"
@@ -87,8 +88,9 @@ Documento docCierreCaja(const Empresa& e, const ResumenCaja& r, const std::vecto
     Documento d;
     d.plantilla = "CierreCaja.xlsx";
     d.subcarpeta = "Caja";
-    d.nombreArchivo = "Caja_" + r.fecha.iso();
+    d.nombreArchivo = std::string(r.caja == CAJA_OPERACIONES ? "Caja_operaciones_" : "Caja_cafe_") + r.fecha.iso();
     encabezado(d, e);
+    d.celdas.push_back({"CAJA", T(nombreCaja(r.caja))});
     d.celdas.push_back({"FECHA", F(r.fecha)});
     d.celdas.push_back({"ESTADO", T(r.cierre ? "CERRADA a las " + r.cierre->hora.substr(0, 5) : "ABIERTA (sin cerrar)")});
     d.celdas.push_back({"SALDO_INICIAL", L(r.cierre ? r.cierre->saldoInicial : r.saldoInicial)});
@@ -349,12 +351,14 @@ Documento docReporteVentas(const Empresa& e, const Fecha& desde, const Fecha& ha
 }
 
 // ------------------------------------------------------------------ Caja del período
-Documento docReporteCaja(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::vector<CierreCaja>& cierres) {
+Documento docReporteCaja(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::vector<CierreCaja>& cierres,
+                         int caja) {
     Documento d;
     d.plantilla = "ReporteCaja.xlsx";
     d.subcarpeta = "Reportes";
-    d.nombreArchivo = "Caja_" + rango(desde, hasta);
+    d.nombreArchivo = std::string(caja == CAJA_OPERACIONES ? "Caja_operaciones_" : "Caja_cafe_") + rango(desde, hasta);
     encabezado(d, e);
+    d.celdas.push_back({"CAJA", T(nombreCaja(caja))});
     d.celdas.push_back({"DESDE", F(desde)});
     d.celdas.push_back({"HASTA", F(hasta)});
     Centavos entradas = 0, salidas = 0, diferencias = 0;
@@ -373,6 +377,107 @@ Documento docReporteCaja(const Empresa& e, const Fecha& desde, const Fecha& hast
     d.celdas.push_back({"TOTAL_ENTRADAS", L(entradas)});
     d.celdas.push_back({"TOTAL_SALIDAS", L(salidas)});
     d.celdas.push_back({"TOTAL_DIFERENCIAS", L(diferencias)});
+    return d;
+}
+
+// ------------------------------------------------------------------ Movimientos de caja (con filtros)
+Documento docReporteMovimientos(const Empresa& e, const Fecha& desde, const Fecha& hasta, int caja, const std::string& filtro,
+                                const std::vector<MovimientoCaja>& movimientos) {
+    Documento d;
+    d.plantilla = "ReporteMovimientos.xlsx";
+    d.subcarpeta = "Reportes";
+    d.nombreArchivo = std::string("Movimientos_") +
+                      (caja == CAJA_CAFE ? "cafe_" : caja == CAJA_OPERACIONES ? "operaciones_" : "") + rango(desde, hasta);
+    encabezado(d, e);
+    d.celdas.push_back({"DESDE", F(desde)});
+    d.celdas.push_back({"HASTA", F(hasta)});
+    d.celdas.push_back({"CAJA", T(caja == CAJA_CAFE || caja == CAJA_OPERACIONES ? std::string(nombreCaja(caja))
+                                                                                  : std::string("Las dos cajas"))});
+    d.celdas.push_back({"FILTRO", T(filtro)});
+    Centavos entradas = 0, salidas = 0;
+    TablaDocumento t;
+    t.nombre = "MOVIMIENTOS";
+    t.formatos = {FMT_FECHA, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO,
+                  FMT_TEXTO, FMT_TEXTO, FMT_LEMPIRAS, FMT_LEMPIRAS, FMT_TEXTO};
+    for (const auto& m : movimientos) {
+        const bool entrada = m.tipo == TipoMovimiento::Ingreso;
+        (entrada ? entradas : salidas) += m.monto;
+        t.filas.push_back({F(m.fecha), T(m.hora.substr(0, 5)), T(nombreCortoCaja(m.caja)), T(entrada ? "Entrada" : "Salida"),
+                           T(nombreCuenta(m.categoria)), T(nombreOrigenMovimiento(m.origen)), T(m.concepto),
+                           T(m.referencia), entrada ? L(m.monto) : Valor(), entrada ? Valor() : L(m.monto), T(m.usuario)});
+    }
+    d.tablas.push_back(t);
+    d.celdas.push_back({"CANT", N(static_cast<double>(movimientos.size()))});
+    d.celdas.push_back({"TOTAL_ENTRADAS", L(entradas)});
+    d.celdas.push_back({"TOTAL_SALIDAS", L(salidas)});
+    d.celdas.push_back({"NETO", L(entradas - salidas)});
+    return d;
+}
+
+// ------------------------------------------------------------------ Trabajadores (pagos y anticipos)
+Documento docReporteTrabajadores(const Empresa& e, const Fecha& desde, const Fecha& hasta, const std::string& trabajador,
+                                 const std::vector<PagoTrabajador>& pagos, const std::vector<AnticipoTrabajador>& anticipos,
+                                 Centavos pendientes) {
+    Documento d;
+    d.plantilla = "ReporteTrabajadores.xlsx";
+    d.subcarpeta = "Reportes";
+    d.nombreArchivo = "Trabajadores_" + rango(desde, hasta);
+    encabezado(d, e);
+    d.celdas.push_back({"DESDE", F(desde)});
+    d.celdas.push_back({"HASTA", F(hasta)});
+    d.celdas.push_back({"TRABAJADOR", T(trabajador.empty() ? std::string("Todos los trabajadores") : "Trabajador: " + trabajador)});
+    // Pagos y anticipos juntos, por fecha.
+    struct Fila {
+        Fecha fecha;
+        std::string numero;
+        std::vector<Valor> valores;
+    };
+    std::vector<Fila> filas;
+    int cantPagos = 0;
+    Centavos bruto = 0, descontado = 0, pagado = 0, entregados = 0, yaDescontados = 0;
+    for (const auto& p : pagos) {
+        if (!p.anulado) {
+            ++cantPagos;
+            bruto += p.bruto;
+            descontado += p.anticipos;
+            pagado += p.neto;
+        }
+        std::string detalle = std::string(nombreModalidad(p.modalidad)) + ": " + formatoDecimal(p.cantidad, 2) + " " +
+                              unidadModalidad(p.modalidad, p.cantidad) + " x " + formatoLempiras(p.tarifa);
+        if (p.desde && p.hasta) detalle += " (" + p.desde->texto() + " al " + p.hasta->texto() + ")";
+        filas.push_back({p.fecha, numeroPagoTrabajador(p.numero),
+                         {T(numeroPagoTrabajador(p.numero)), F(p.fecha), T(p.trabajadorNombre), T("Pago"), T(detalle),
+                          L(p.bruto), L(p.anticipos), L(p.neto), T(p.anulado ? "ANULADO" : "Pagado")}});
+    }
+    for (const auto& a : anticipos) {
+        if (!a.anulado) {
+            entregados += a.monto;
+            if (a.pagoId) yaDescontados += a.monto;
+        }
+        const std::string estado = a.anulado ? "ANULADO"
+                                   : a.pagoId ? "Descontado en " + numeroPagoTrabajador(a.pagoNumero)
+                                              : std::string("Pendiente");
+        filas.push_back({a.fecha, numeroAnticipoTrabajador(a.numero),
+                         {T(numeroAnticipoTrabajador(a.numero)), F(a.fecha), T(a.trabajadorNombre), T("Anticipo"),
+                          T(a.observaciones), Valor(), Valor(), L(a.monto), T(estado)}});
+    }
+    std::stable_sort(filas.begin(), filas.end(), [](const Fila& x, const Fila& y) {
+        if (x.fecha != y.fecha) return x.fecha < y.fecha;
+        return x.numero < y.numero;
+    });
+    TablaDocumento t;
+    t.nombre = "DETALLE";
+    t.formatos = {FMT_TEXTO, FMT_FECHA, FMT_TEXTO, FMT_TEXTO, FMT_TEXTO, FMT_LEMPIRAS, FMT_LEMPIRAS, FMT_LEMPIRAS, FMT_TEXTO};
+    for (auto& f : filas) t.filas.push_back(std::move(f.valores));
+    d.tablas.push_back(t);
+    d.celdas.push_back({"CANT_PAGOS", N(static_cast<double>(cantPagos))});
+    d.celdas.push_back({"TOTAL_BRUTO", L(bruto)});
+    d.celdas.push_back({"TOTAL_DESCONTADO", L(descontado)});
+    d.celdas.push_back({"TOTAL_PAGADO", L(pagado)});
+    d.celdas.push_back({"ANT_ENTREGADOS", L(entregados)});
+    d.celdas.push_back({"ANT_DESCONTADOS", L(yaDescontados)});
+    d.celdas.push_back({"ANT_PENDIENTES", L(pendientes)});
+    d.celdas.push_back({"TOTAL_CAJA", L(pagado + entregados)});
     return d;
 }
 
@@ -423,6 +528,8 @@ std::vector<std::pair<std::string, std::vector<std::string>>> nombresPorPlantill
         docReporteVentas(e, f, f, {}),
         docReporteCaja(e, f, f, {}),
         docReporteGeneral(e, f, f, {}),
+        docReporteMovimientos(e, f, f, 0, "", {}),
+        docReporteTrabajadores(e, f, f, "", {}, {}, 0),
     };
     std::vector<std::pair<std::string, std::vector<std::string>>> r;
     for (const auto& d : docs) {

@@ -228,6 +228,7 @@ def cierre_caja():
     h.anchos({"A": 8, "B": 9, "C": 11, "D": 15, "E": 36, "F": 16, "G": 15, "H": 15})
     h.encabezado_empresa("H", "CIERRE DE CAJA DIARIO")
     ws.merge_cells("A4:D4")
+    h.campo("CAJA", "A5", negrita=True, color=CAFE, combinar="A5:E5")
     h.etiqueta("F4", "Fecha:", alinear="right")
     h.campo("FECHA", "G4", formato=FMT_FECHA, negrita=True, combinar="G4:H4", alinear="center")
     h.etiqueta("F5", "Estado:", alinear="right")
@@ -419,6 +420,7 @@ def reporte_caja():
     h.anchos({"A": 12, "B": 15, "C": 15, "D": 15, "E": 15, "F": 15, "G": 15, "H": 36})
     h.encabezado_empresa("H", "RESUMEN DE CAJA POR DÍA")
     ws.merge_cells("A4:D4")
+    h.campo("CAJA", "A5", negrita=True, color=CAFE, combinar="A5:E5")
     h.etiqueta("E4", "Del:", alinear="right")
     h.campo("DESDE", "F4", formato=FMT_FECHA, alinear="center")
     h.etiqueta("G4", "al:", alinear="right")
@@ -476,6 +478,68 @@ def reporte_general():
     return wb
 
 
+def reporte_movimientos():
+    wb, h = nuevo("Movimientos")
+    ws = h.ws
+    h.anchos({"A": 11, "B": 7, "C": 14, "D": 9, "E": 11, "F": 17, "G": 38, "H": 15, "I": 14, "J": 14, "K": 11})
+    h.encabezado_empresa("K", "MOVIMIENTOS DE CAJA")
+    ws.merge_cells("A4:F4")
+    h.etiqueta("H4", "Del:", alinear="right")
+    h.campo("DESDE", "I4", formato=FMT_FECHA, alinear="center")
+    h.etiqueta("J4", "al:", alinear="right")
+    h.campo("HASTA", "K4", formato=FMT_FECHA, alinear="center")
+    h.campo("CAJA", "A5", negrita=True, color=CAFE, combinar="A5:F5")
+    h.campo("FILTRO", "A6", tam=9, color=GRIS, combinar="A6:F6")
+    h.texto("H6", "Movimientos:", fondo=CREMA)
+    h.campo("CANT", "I6", formato="0", negrita=True, alinear="right")
+    h.texto("H7", "Total entradas:", fondo=CREMA)
+    h.campo("TOTAL_ENTRADAS", "I7", formato=FMT_L, alinear="right")
+    h.texto("H8", "Total salidas:", fondo=CREMA)
+    h.campo("TOTAL_SALIDAS", "I8", formato=FMT_L, alinear="right")
+    h.texto("H9", "Entradas − salidas:", negrita=True, fondo=CREMA)
+    h.campo("NETO", "I9", formato=FMT_L, negrita=True, alinear="right")
+    h.encabezados_tabla(11, "A", ["Fecha", "Hora", "Caja", "Tipo", "Cuenta", "Origen", "Concepto", "Referencia",
+                                  "Entrada", "Salida", "Usuario"])
+    h.nombre("MOVIMIENTOS", "A12")
+    h.pagina(horizontal=True, titulos="11:11")
+    return wb
+
+
+def reporte_trabajadores():
+    wb, h = nuevo("Trabajadores")
+    ws = h.ws
+    h.anchos({"A": 12, "B": 11, "C": 26, "D": 10, "E": 34, "F": 14, "G": 14, "H": 14, "I": 16})
+    h.encabezado_empresa("I", "PAGOS Y ANTICIPOS A TRABAJADORES")
+    ws.merge_cells("A4:E4")
+    h.etiqueta("F4", "Del:", alinear="right")
+    h.campo("DESDE", "G4", formato=FMT_FECHA, alinear="center")
+    h.etiqueta("H4", "al:", alinear="right")
+    h.campo("HASTA", "I4", formato=FMT_FECHA, alinear="center")
+    h.campo("TRABAJADOR", "A5", negrita=True, color=CAFE, combinar="A5:E5")
+    h.texto("A7", "Pagos:", combinar="A7:B7", fondo=CREMA)
+    h.campo("CANT_PAGOS", "C7", formato="0", negrita=True, alinear="left")
+    h.texto("A8", "Total ganado:", combinar="A8:B8", fondo=CREMA)
+    h.campo("TOTAL_BRUTO", "C8", formato=FMT_L, alinear="left")
+    h.texto("A9", "Anticipos descontados:", combinar="A9:B9", fondo=CREMA)
+    h.campo("TOTAL_DESCONTADO", "C9", formato=FMT_L, alinear="left")
+    h.texto("A10", "Entregado en los pagos:", combinar="A10:B10", fondo=CREMA)
+    h.campo("TOTAL_PAGADO", "C10", formato=FMT_L, negrita=True, alinear="left")
+    h.texto("E7", "Anticipos dados en el período:", fondo=CREMA)
+    h.campo("ANT_ENTREGADOS", "F7", formato=FMT_L, alinear="right")
+    h.texto("E8", "De esos, ya descontados:", fondo=CREMA)
+    h.campo("ANT_DESCONTADOS", "F8", formato=FMT_L, alinear="right")
+    h.texto("E9", "Anticipos pendientes hoy (todos):", fondo=CREMA)
+    h.campo("ANT_PENDIENTES", "F9", formato=FMT_L, negrita=True, alinear="right")
+    h.texto("E10", "Total salido de la caja de operaciones:", negrita=True, fondo=CREMA)
+    h.campo("TOTAL_CAJA", "F10", formato=FMT_L, negrita=True, alinear="right")
+    h.texto("A12", "DETALLE (los anulados aparecen marcados y no se suman)", negrita=True, tam=12, color=CAFE)
+    h.encabezados_tabla(13, "A", ["Número", "Fecha", "Trabajador", "Tipo", "Detalle", "Ganado", "Anticipos",
+                                  "Entregado", "Estado"])
+    h.nombre("DETALLE", "A14")
+    h.pagina(horizontal=True, titulos="13:13")
+    return wb
+
+
 PLANTILLAS = {
     "Factura.xlsx": factura,
     "CierreCaja.xlsx": cierre_caja,
@@ -485,6 +549,8 @@ PLANTILLAS = {
     "ReporteVentas.xlsx": reporte_ventas,
     "ReporteCaja.xlsx": reporte_caja,
     "ReporteGeneral.xlsx": reporte_general,
+    "ReporteMovimientos.xlsx": reporte_movimientos,
+    "ReporteTrabajadores.xlsx": reporte_trabajadores,
 }
 
 

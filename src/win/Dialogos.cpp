@@ -365,12 +365,13 @@ protected:
             return false;
         }
         bool cancelado = false;
+        Deuda d;
+        bool caja = false;
         const bool ok = intentar(h_, [&] {
             const auto monto = leerMonto(h_, IDC_N_MONTO);
             if (!monto || *monto <= 0) throw ErrorNegocio("Escriba un monto válido mayor que cero.");
             if (!cliente_.cliente()) throw ErrorNegocio("Busque y elija el cliente (escriba su nombre o DNI).");
             const Cliente c = *cliente_.cliente();
-            Deuda d;
             d.clienteId = c.id;
             d.tipo = porCobrar() ? TipoDeuda::PorCobrar : TipoDeuda::PorPagar;
             d.origen = origen();
@@ -379,19 +380,18 @@ protected:
             d.vencimiento = leerFechaOpc(h_, IDC_N_VENCE);
             d.concepto = texto(h_, IDC_N_CONCEPTO);
             d.categoria = static_cast<int>(comboDato(h_, IDC_N_CUENTA, CATEGORIA_PERGAMINO));
-            const bool caja = IsDlgButtonChecked(h_, IDC_N_CAJA) == BST_CHECKED;
+            caja = IsDlgButtonChecked(h_, IDC_N_CAJA) == BST_CHECKED;
             std::string pregunta = "¿Registrar " + std::string(porCobrar() ? "que " + c.nombre + " le debe al beneficio "
                                                                            : "que el beneficio le debe a " + c.nombre + " ") +
                                    formatoLempiras(d.monto) + " en la cuenta de " +
                                    (d.categoria == CATEGORIA_UVA ? "UVA" : "PERGAMINO") + "?";
-            if (caja) pregunta += porCobrar() ? "\n\nSe registrará una SALIDA de caja." : "\n\nSe registrará una ENTRADA de caja.";
-            if (!confirmar(h_, pregunta)) {
-                cancelado = true;
-                return;
-            }
-            repo().registrarDeuda(d, caja);
+            if (caja)
+                pregunta += porCobrar() ? "\n\nSe registrará una SALIDA de la caja de operaciones y administración."
+                                        : "\n\nSe registrará una ENTRADA a la caja de operaciones y administración.";
+            if (!confirmar(h_, pregunta)) cancelado = true;
         });
-        return ok && !cancelado;
+        if (!ok || cancelado) return false;
+        return intentarConSaldo(h_, [&] { repo().registrarDeuda(d, caja); });
     }
 
 private:
@@ -406,10 +406,10 @@ private:
         const bool caja = IsDlgButtonChecked(h_, IDC_N_CAJA) == BST_CHECKED;
         std::string t;
         if (porCobrar())
-            t = caja ? "Se registrará una SALIDA de dinero de la caja por el monto (el dinero se le entrega al cliente)."
+            t = caja ? "Sale dinero de la caja de operaciones y administración (se le entrega al cliente)."
                      : "No mueve la caja (por ejemplo, una deuda que ya existía antes de usar el programa).";
         else
-            t = caja ? "Se registrará una ENTRADA de dinero a la caja por el monto (el beneficio recibe el dinero)."
+            t = caja ? "Entra dinero a la caja de operaciones y administración (el beneficio lo recibe)."
                      : "No mueve la caja (por ejemplo, algo que el beneficio ya debía antes de usar el programa).";
         ponerTexto(h_, IDC_N_CAJA_INFO, t);
     }
@@ -429,7 +429,7 @@ protected:
         } catch (...) {
         }
         origen_ = huboCierre ? "el cierre anterior" : "el día anterior";
-        ponerTexto(h_, IDC_AP_INFO, "Antes de empezar, cuente el dinero que hay en la caja.\n" +
+        ponerTexto(h_, IDC_AP_INFO, "Antes de empezar, cuente el dinero que hay en la caja de compra de café.\n" +
                                         std::string(huboCierre ? "En el cierre anterior quedaron " : "Del día anterior quedaron ") +
                                         formatoLempiras(r_.saldoAnterior) + ".");
         ponerFuente(h_, IDC_AP_MONTO, fuente(tamanoLetra() * 1.3, true));
@@ -497,9 +497,9 @@ protected:
         ponerTexto(h_, IDC_A_INFO, "Deuda #" + std::to_string(deuda_.id) + " de " + deuda_.clienteNombre + " (" +
                                        deuda_.clienteDni + ")\n" + descripcionTipoDeuda(deuda_.tipo) +
                                        "\nSaldo pendiente: " + formatoLempiras(deuda_.saldo));
-        ponerTexto(h_, IDC_A_CAJA, deuda_.tipo == TipoDeuda::PorCobrar
-                                       ? "El abono se registrará como ENTRADA de dinero a la caja."
-                                       : "El pago se registrará como SALIDA de dinero de la caja.");
+        const std::string caja = std::string(" la ") + nombreCaja(deuda_.caja()) + ".";
+        ponerTexto(h_, IDC_A_CAJA, deuda_.tipo == TipoDeuda::PorCobrar ? "El abono se registrará como ENTRADA a" + caja
+                                                                        : "El pago se registrará como SALIDA de" + caja);
         enfocar(h_, IDC_A_MONTO);
     }
     bool alComando(int id, int) override {
@@ -518,7 +518,9 @@ protected:
         }
         const Fecha fecha = leerFecha(h_, IDC_A_FECHA);
         // Si el beneficio paga y en la caja no alcanza, se avisa antes (igual que en Comprobante).
-        if (deuda_.tipo == TipoDeuda::PorPagar && fecha == Fecha::hoy() && *monto > 0 && *monto <= deuda_.saldo) {
+        // (En la caja de operaciones el programa lo detiene y pide autorización.)
+        if (deuda_.tipo == TipoDeuda::PorPagar && deuda_.caja() == CAJA_CAFE && fecha == Fecha::hoy() && *monto > 0 &&
+            *monto <= deuda_.saldo) {
             App::instancia().actualizarCaja();
             const Centavos enCaja = App::instancia().saldoCaja();
             if (*monto > enCaja &&
@@ -528,7 +530,8 @@ protected:
                                    "¿Registrar el pago de todas formas?"))
                 return false;
         }
-        return intentar(h_, [&] { repo().registrarAbono(deudaId_, fecha, *monto, texto(h_, IDC_A_NOTA)); });
+        const std::string nota = texto(h_, IDC_A_NOTA);
+        return intentarConSaldo(h_, [&] { repo().registrarAbono(deudaId_, fecha, *monto, nota); });
     }
 private:
     long deudaId_;
@@ -598,26 +601,70 @@ private:
 // ================================================================ Movimiento manual
 class DlgMovimiento : public DialogoModal {
 public:
-    explicit DlgMovimiento(const Fecha& f) : fecha_(f) {}
+    DlgMovimiento(const Fecha& f, int caja) : fecha_(f), caja_(caja) {}
 
 protected:
     void alIniciar() override {
-        ponerTexto(h_, IDC_M_INFO, "Caja del " + fecha_.texto());
+        ponerTexto(h_, IDC_M_INFO, std::string(nombreCaja(caja_)) + " del " + fecha_.texto());
         CheckRadioButton(h_, IDC_M_INGRESO, IDC_M_EGRESO, IDC_M_INGRESO);
         enfocar(h_, IDC_M_MONTO);
     }
     bool alAceptar() override {
-        return intentar(h_, [&] {
-            const auto monto = leerMonto(h_, IDC_M_MONTO);
-            if (!monto) throw ErrorNegocio("Escriba el monto.");
-            const bool entrada = IsDlgButtonChecked(h_, IDC_M_INGRESO) == BST_CHECKED;
+        const auto monto = leerMonto(h_, IDC_M_MONTO);
+        if (!monto) {
+            mostrarAviso(h_, "Escriba el monto.");
+            enfocar(h_, IDC_M_MONTO);
+            return false;
+        }
+        const bool entrada = IsDlgButtonChecked(h_, IDC_M_INGRESO) == BST_CHECKED;
+        const std::string concepto = texto(h_, IDC_M_CONCEPTO);
+        return intentarConSaldo(h_, [&] {
             repo().registrarMovimientoManual(fecha_, entrada ? TipoMovimiento::Ingreso : TipoMovimiento::Egreso, *monto,
-                                             texto(h_, IDC_M_CONCEPTO));
+                                             concepto, caja_);
         });
     }
 
 private:
     Fecha fecha_;
+    int caja_;
+};
+
+// ================================================================ Traspaso entre cajas
+class DlgTraspaso : public DialogoModal {
+public:
+    DlgTraspaso(const Fecha& f, int origen) : fecha_(f), origen_(origen) {}
+
+protected:
+    void alIniciar() override {
+        ponerTexto(h_, IDC_TR_INFO, "Traspaso del " + fecha_.texto());
+        CheckRadioButton(h_, IDC_TR_DE_CAFE, IDC_TR_DE_OPER, origen_ == CAJA_OPERACIONES ? IDC_TR_DE_OPER : IDC_TR_DE_CAFE);
+        intentar(h_, [&] {
+            ponerTexto(h_, IDC_TR_SALDOS, std::string("Ahora hay: ") + nombreCortoCaja(CAJA_CAFE) + " " +
+                                              formatoLempiras(repo().resumenCaja(fecha_, CAJA_CAFE).esperado) + "   ·   " +
+                                              nombreCortoCaja(CAJA_OPERACIONES) + " " +
+                                              formatoLempiras(repo().resumenCaja(fecha_, CAJA_OPERACIONES).esperado));
+        });
+        enfocar(h_, IDC_TR_MONTO);
+    }
+    bool alAceptar() override {
+        const auto monto = leerMonto(h_, IDC_TR_MONTO);
+        if (!monto || *monto <= 0) {
+            mostrarAviso(h_, "Escriba el monto del traspaso.");
+            enfocar(h_, IDC_TR_MONTO);
+            return false;
+        }
+        const int origen = IsDlgButtonChecked(h_, IDC_TR_DE_OPER) == BST_CHECKED ? CAJA_OPERACIONES : CAJA_CAFE;
+        const std::string concepto = texto(h_, IDC_TR_CONCEPTO);
+        if (!confirmar(h_, "¿Pasar " + formatoLempiras(*monto) + " de la " + nombreCaja(origen) + " a la " +
+                               nombreCaja(otraCaja(origen)) + "?"))
+            return false;
+        if (!autorizar(h_, "pasar dinero de una caja a la otra")) return false;
+        return intentarConSaldo(h_, [&] { repo().traspasarEntreCajas(origen, fecha_, *monto, concepto); });
+    }
+
+private:
+    Fecha fecha_;
+    int origen_;
 };
 
 // ================================================================ Pedir texto
@@ -671,7 +718,10 @@ protected:
         if (r_.pendientesSinFecha > 0)
             t += "   (" + std::to_string(r_.pendientesSinFecha) + " pendiente(s) sin fecha de pago)";
         if (r_.faltaPrecioHoy) t += "\n¡Atención! Falta ingresar el precio del café de hoy (pestaña Precio del día).";
-        if (r_.diaSinCerrar) t += "\n¡Atención! La caja del " + r_.diaSinCerrar->texto() + " no se cerró (pestaña Caja).";
+        if (r_.diaSinCerrar)
+            t += "\n¡Atención! La caja de compra de café del " + r_.diaSinCerrar->texto() + " no se cerró (pestaña Caja).";
+        if (r_.diaSinCerrarOperaciones)
+            t += "\n¡Atención! La caja de operaciones del " + r_.diaSinCerrarOperaciones->texto() + " no se cerró (pestaña Caja).";
         ponerTexto(h_, IDC_RC_RESUMEN, t);
 
         auto agregar = [&](const std::vector<Deuda>& lista) {
@@ -744,9 +794,16 @@ bool dialogoAbono(HWND padre, long deudaId) {
     return ok;
 }
 
-bool dialogoMovimiento(HWND padre, const Fecha& fecha) {
-    DlgMovimiento d(fecha);
+bool dialogoMovimiento(HWND padre, const Fecha& fecha, int caja) {
+    DlgMovimiento d(fecha, caja);
     const bool ok = d.mostrar(padre, IDD_MOVIMIENTO) == IDOK;
+    if (ok && caja == CAJA_CAFE) App::instancia().avisarCajaBaja(padre);
+    return ok;
+}
+
+bool dialogoTraspaso(HWND padre, const Fecha& fecha, int origen) {
+    DlgTraspaso d(fecha, origen);
+    const bool ok = d.mostrar(padre, IDD_TRASPASO) == IDOK;
     if (ok) App::instancia().avisarCajaBaja(padre);
     return ok;
 }

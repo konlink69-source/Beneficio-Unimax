@@ -1,4 +1,5 @@
-// Pestaña "Ventas": venta de café a exportadoras u otros compradores.
+// Pestaña "Ventas": registro de lo vendido, aparte de las cajas (no mueve dinero de caja ni crea deudas).
+// El comprador es opcional; sirve para saber cuánto entró por ventas y calcular la ganancia.
 #include <algorithm>
 #include <cstdio>
 
@@ -25,7 +26,7 @@ public:
         comprador_.configurar(
             h_, IDC_V_BUSCA, IDC_V_CLI_NOMBRE, IDC_V_CLI_DATOS, IDC_V_CLI_DEUDA, IDC_V_CLI_CAMBIAR,
             [this](int id, COLORREF c) { colorTexto(id, c); }, [this] { enfocar(h_, IDC_V_CANTIDAD); }, CLIENTE_COMPRADOR);
-        for (int id : {IDC_V_FECHA, IDC_V_VENCE}) configurarFecha(h_, id);
+        configurarFecha(h_, IDC_V_FECHA);
         periodo_.configurar(h_, IDC_V_PERIODO, IDC_V_DESDE, IDC_V_LBL_A, IDC_V_HASTA, PERIODO_MES);
         for (int t = 1; t <= NUM_TIPOS_CAFE; ++t) comboAgregar(h_, IDC_V_TIPO, nombreTipoCafe(t), t);
         comboAgregar(h_, IDC_V_UNIDAD, "Libras", static_cast<LPARAM>(Unidad::Libras));
@@ -36,8 +37,8 @@ public:
                       {L"Comprador", 150},
                       {L"Tipo", 80},
                       {L"Peso", 112, true},
-                      {L"Total", 80, true},
-                      {L"Por cobrar", 76, true}});
+                      {L"Precio", 90, true},
+                      {L"Total", 80, true}});
         ponerFuente(h_, IDC_V_TOTAL, fuenteNegrita());
         ponerFuente(h_, IDC_V_NUMERO, fuenteNegrita());
         colorTexto(IDC_V_TOTAL, COLOR_CAFE);
@@ -70,9 +71,6 @@ public:
                     ponerUnidad();
                     actualizarTotal();
                 }
-                return true;
-            case IDC_V_RECIBIDO:
-                if (codigo == EN_CHANGE && !actualizando_) recibidoEditado_ = true;
                 return true;
             case IDC_V_GUARDAR:
                 guardar();
@@ -145,21 +143,14 @@ private:
         std::string total = t > 0 ? formatoLempiras(t) : std::string();
         if (t > 0 && cantidad && usaQuintales(tipoActual())) total += "  (" + textoPeso(tipoActual(), *cantidad) + ")";
         ponerTexto(h_, IDC_V_TOTAL, total);
-        if (!recibidoEditado_) {
-            actualizando_ = true;
-            ponerTexto(h_, IDC_V_RECIBIDO, t > 0 ? formatoMonto(t) : std::string());
-            actualizando_ = false;
-        }
     }
 
     void limpiar() {
         comprador_.limpiar();
         ponerFecha(h_, IDC_V_FECHA, Fecha::hoy());
-        ponerFechaOpc(h_, IDC_V_VENCE, std::nullopt);
         comboSeleccionar(h_, IDC_V_TIPO, CAFE_SECO);
         ponerUnidad();
-        for (int id : {IDC_V_CANTIDAD, IDC_V_PRECIO, IDC_V_RECIBIDO, IDC_V_OBS}) ponerTexto(h_, id, "");
-        recibidoEditado_ = false;
+        for (int id : {IDC_V_CANTIDAD, IDC_V_PRECIO, IDC_V_OBS}) ponerTexto(h_, id, "");
         actualizarTotal();
         enfocar(h_, IDC_V_BUSCA);
     }
@@ -169,13 +160,14 @@ private:
         lvLimpiar(h_, IDC_V_LISTA);
         colores_.clear();
         double qq = 0, lb = 0;  // pergamino en quintales, uva en libras
-        Centavos total = 0, recibido = 0;
+        Centavos total = 0;
         int n = 0;
         for (const auto& v : ventas_) {
             lvAgregar(h_, IDC_V_LISTA,
-                      {std::to_string(v.numero), v.fecha.texto(), v.clienteNombre, nombreTipoCafe(v.tipoCafe),
-                       textoLibrasYQuintales(v.tipoCafe, v.libras), formatoLempiras(v.total),
-                       v.anulada ? "Anulada" : (v.saldo > 0 ? formatoLempiras(v.saldo) : "Cobrado")},
+                      {std::to_string(v.numero), v.fecha.texto(),
+                       v.anulada ? "(anulada) " + v.clienteNombre : (v.clienteNombre.empty() ? "—" : v.clienteNombre),
+                       nombreTipoCafe(v.tipoCafe), textoLibrasYQuintales(v.tipoCafe, v.libras),
+                       textoPrecio(v.tipoCafe, v.precioLibra), formatoLempiras(v.total)},
                       v.id);
             if (v.anulada) {
                 colores_[v.id] = COLOR_GRIS;
@@ -184,12 +176,12 @@ private:
             ++n;
             (usaQuintales(v.tipoCafe) ? qq : lb) += v.libras;
             total += v.total;
-            recibido += v.recibido;
         }
         ponerTexto(h_, IDC_V_RESUMEN,
-                   std::to_string(n) + " ventas" + (qq > 0 ? " · pergamino " + textoPeso(CAFE_SECO, qq) : std::string()) +
-                       (lb > 0 ? " · uva " + textoPeso(CAFE_UVA, lb) : std::string()) + " · " + formatoLempiras(total) +
-                       " · cobrado " + formatoLempiras(recibido));
+                   std::to_string(n) + (n == 1 ? " venta" : " ventas") +
+                       (qq > 0 ? " · pergamino " + textoPeso(CAFE_SECO, qq) : std::string()) +
+                       (lb > 0 ? " · uva " + textoPeso(CAFE_UVA, lb) : std::string()) + " · total vendido " +
+                       formatoLempiras(total) + " (no entra a la caja)");
     }
 
     void guardar() {
@@ -205,32 +197,20 @@ private:
             enfocar(h_, IDC_V_PRECIO);
             return;
         }
-        const auto recibido = vacio(h_, IDC_V_RECIBIDO) ? std::optional<Centavos>(0) : leerMonto(h_, IDC_V_RECIBIDO);
-        if (!recibido) {
-            mostrarAviso(h_, "El monto recibido no es válido.");
-            enfocar(h_, IDC_V_RECIBIDO);
-            return;
-        }
-        if (!comprador_.cliente()) {
-            mostrarAviso(h_, "Busque y elija el comprador (escriba su nombre, DNI o RTN en el buscador).");
-            enfocar(h_, IDC_V_BUSCA);
-            return;
-        }
-        const Cliente c = *comprador_.cliente();
+        // El comprador es opcional.
+        const std::optional<Cliente> c = comprador_.cliente();
         Venta v;
-        v.clienteId = c.id;
+        v.clienteId = c ? c->id : 0;
         v.fecha = leerFecha(h_, IDC_V_FECHA);
         v.tipoCafe = static_cast<int>(comboDato(h_, IDC_V_TIPO, CAFE_SECO));
         v.libras = redondear(*cantidad, 2);  // en libras
         v.precioLibra = *precio;
-        v.recibido = *recibido;
-        v.vencimientoSaldo = leerFechaOpc(h_, IDC_V_VENCE);
         v.observaciones = texto(h_, IDC_V_OBS);
         const Centavos total = calcularSubtotal(redondear(v.libras, 2), redondear(v.precioLibra, 4));
-        std::string pregunta = "¿Registrar la venta?\n\nComprador: " + c.nombre + "\n" + nombreTipoCafe(v.tipoCafe) + ": " +
-                               textoLibrasYQuintales(v.tipoCafe, v.libras) + " a " + textoPrecio(v.tipoCafe, v.precioLibra) +
-                               "\nTotal: " + formatoLempiras(total) + "\nRecibido ahora: " + formatoLempiras(v.recibido);
-        if (total - v.recibido > 0) pregunta += "\nQueda por cobrar: " + formatoLempiras(total - v.recibido);
+        std::string pregunta = "¿Registrar la venta?\n\nComprador: " + (c ? c->nombre : std::string("(sin comprador)")) +
+                               "\n" + nombreTipoCafe(v.tipoCafe) + ": " + textoLibrasYQuintales(v.tipoCafe, v.libras) +
+                               " a " + textoPrecio(v.tipoCafe, v.precioLibra) + "\nTotal: " + formatoLempiras(total) +
+                               "\n\nSolo se anota: no mueve la caja ni crea deudas.";
         // Aviso si se vende más de lo que hay en bodega (puede ser café que no se registró como compra).
         try {
             const double hay = repo().inventario(v.fecha).existencia(v.tipoCafe);
@@ -243,7 +223,7 @@ private:
         if (!confirmar(h_, pregunta)) return;
         if (!intentar(h_, [&] { repo().registrarVenta(v); })) return;
         const bool verlo = confirmar(h_, "Venta No. " + std::to_string(v.numero) +
-                                             " registrada.\n\n¿Ver el recibo para imprimirlo y dárselo al comprador?");
+                                             " registrada.\n\n¿Ver el recibo para imprimirlo?");
         limpiar();
         alMostrar();
         if (verlo) verReciboVenta(h_, v);
@@ -268,17 +248,15 @@ private:
                 mostrarInfo(h_, "Esa venta ya está anulada.");
                 return;
             }
-            std::string aviso = "¿Anular la venta No. " + std::to_string(v.numero) + " a " + v.clienteNombre + "?";
-            if (v.recibido > 0)
-                aviso += "\n\nSe registrará en la caja de HOY una salida de " + formatoLempiras(v.recibido) +
-                         " (devolución de lo cobrado).";
+            std::string aviso = "¿Anular la venta No. " + std::to_string(v.numero) +
+                                (v.clienteNombre.empty() ? std::string() : " a " + v.clienteNombre) + " por " +
+                                formatoLempiras(v.total) + "?\n\nDeja de contar en lo vendido. Queda en la lista como anulada.";
             if (!confirmar(h_, aviso)) return;
             if (!autorizar(h_, "anular una venta")) return;
             const auto motivo = pedirTexto(h_, "Anular venta", "Escriba el motivo de la anulación:");
             if (!motivo) return;
             if (intentar(h_, [&] { repo().anularVenta(id, *motivo, Fecha::hoy()); })) {
                 listar();
-                App::instancia().avisarCajaBaja(h_);
             }
             return;
         }
@@ -288,8 +266,6 @@ private:
     SelectorPeriodo periodo_;
     std::vector<Venta> ventas_;
     std::map<LPARAM, COLORREF> colores_;
-    bool recibidoEditado_ = false;
-    bool actualizando_ = false;
 };
 
 }  // namespace

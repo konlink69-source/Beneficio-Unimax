@@ -50,6 +50,9 @@ void verConstanciaDeposito(HWND padre, long depositoId);
 std::wstring imprimirConstanciaDeposito(long depositoId);
 // Recibo de una venta de café al comprador (en pantalla, con botón Imprimir).
 void verReciboVenta(HWND padre, const Venta& v);
+// Comprobantes de pago y de anticipo a un trabajador (en pantalla, para imprimir).
+void verComprobantePago(HWND padre, long pagoId);
+void verComprobanteAnticipo(HWND padre, long anticipoId);
 // Reporte general en Excel: una fila por día desde el inicio de la cosecha hasta "hasta".
 void generarReporteGeneral(HWND padre, const Fecha& hasta);
 

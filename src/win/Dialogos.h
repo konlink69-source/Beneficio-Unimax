@@ -82,7 +82,9 @@ std::optional<Cliente> seleccionarCliente(HWND padre, const std::string& filtroI
 bool dialogoNuevaDeuda(HWND padre);
 void dialogoDetalleDeuda(HWND padre, long deudaId);
 bool dialogoAbono(HWND padre, long deudaId);
-bool dialogoMovimiento(HWND padre, const Fecha& fecha);
+bool dialogoMovimiento(HWND padre, const Fecha& fecha, int caja = CAJA_CAFE);
+// Pasa dinero de una caja a la otra (pide la autorización del administrador).
+bool dialogoTraspaso(HWND padre, const Fecha& fecha, int origen);
 // Al empezar el día: dinero con que abre la caja (se compara con lo que quedó en el cierre anterior).
 bool dialogoApertura(HWND padre);
 std::optional<std::string> pedirTexto(HWND padre, const std::string& titulo, const std::string& pregunta,
