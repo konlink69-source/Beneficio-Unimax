@@ -153,6 +153,29 @@ public:
     ResumenDeudas resumenDeudas(long clienteId = 0, int categoria = 0);
     std::map<long, ResumenDeudas> resumenDeudasPorCliente();
 
+    // ------------------------------------------------ Trabajadores (todo sale de la caja de operaciones)
+    std::vector<Trabajador> trabajadores(bool incluirInactivos = false);
+    std::optional<Trabajador> trabajadorPorId(long id);
+    long guardarTrabajador(Trabajador& t);  // inserta o actualiza
+    void activarTrabajador(long id, bool activo);
+    // Anticipo: salida de la caja de operaciones que queda pendiente de descontar.
+    long registrarAnticipo(AnticipoTrabajador& a);
+    // trabajadorId 0 = todos. Más recientes primero.
+    std::vector<AnticipoTrabajador> anticipos(long trabajadorId, bool soloPendientes);
+    std::vector<AnticipoTrabajador> anticiposEntre(const Fecha& desde, const Fecha& hasta, long trabajadorId = 0);
+    std::vector<AnticipoTrabajador> anticiposDePago(long pagoId);
+    std::optional<AnticipoTrabajador> anticipoPorId(long id);
+    // Solo si todavía no se descontó en un pago. Devuelve el dinero a la caja.
+    void anularAnticipo(long id, const std::string& motivo, const Fecha& hoy);
+    // Calcula bruto, anticipos y neto; guarda copia de la tarifa; descuenta los anticipos dados (completos).
+    // Si p.tarifa es 0 se usa la del trabajador.
+    long registrarPagoTrabajador(PagoTrabajador& p, const std::vector<long>& anticipoIds);
+    std::optional<PagoTrabajador> pagoTrabajadorPorId(long id);
+    std::vector<PagoTrabajador> pagosTrabajadores(const Fecha& desde, const Fecha& hasta, long trabajadorId = 0);
+    // Devuelve el dinero a la caja y deja otra vez pendientes los anticipos que se habían descontado.
+    void anularPagoTrabajador(long id, const std::string& motivo, const Fecha& hoy);
+    ResumenTrabajador resumenTrabajador(long trabajadorId);  // 0 = todos
+
     // ------------------------------------------------ Cajas
     // Dos cajas independientes (CAJA_CAFE y CAJA_OPERACIONES), cada una con su saldo, apertura, cierre e
     // historial. Si no se dice cuál, es la caja de compra de café.

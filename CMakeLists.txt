@@ -27,6 +27,7 @@ add_library(bu_nucleo STATIC
     src/db/Odbc.cpp
     src/db/Esquema.cpp
     src/db/Repositorio.cpp
+    src/db/RepositorioTrabajadores.cpp
 )
 target_include_directories(bu_nucleo PUBLIC src)
 

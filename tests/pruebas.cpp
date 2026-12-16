@@ -1510,6 +1510,304 @@ static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
     }
 }
 
+// ---------------------------------------------------------------- Dos cajas y pago de trabajadores
+// Las 8 pruebas pedidas: cada caja con su saldo, préstamos y abonos en la de operaciones, pagos a
+// trabajadores por día y por hora, anticipos y anulaciones que dejan el historial.
+static void pruebasCajasYTrabajadores(db::Conexion& con, db::Dialecto dialecto) {
+    db::crearEsquema(con, dialecto);
+    Repositorio repo(con, dialecto);
+    repo.usarIteracionesHash(1000);
+    repo.asegurarUsuarioMaestro(std::vector<uint8_t>(16, 5));
+    repo.usarUsuario("admin");
+    const Fecha hoy = Fecha::hoy();
+    auto saldo = [&](int caja) { return repo.resumenCaja(hoy, caja).esperado; };
+    CHECK_EQ(saldo(CAJA_CAFE), 0LL);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 0LL);
+
+    // 1. Caja 1: entran L 10,000 y se compra café por L 3,000 -> L 7,000. La caja 2 no cambia.
+    repo.registrarMovimientoManual(hoy, TipoMovimiento::Ingreso, 1000000, "Dinero para comprar café", CAJA_CAFE);
+    Cliente prod = repo.obtenerORegistrarCliente("0801-1980-33333", "Juan Pérez", "", 1);
+    Factura f;
+    f.clienteId = prod.id;
+    f.fecha = hoy;
+    f.lineas.push_back({CAFE_UVA, 1000, 0, 3, 0, 0, 0});
+    f.pagado = 300000;
+    repo.registrarFactura(f);
+    CHECK_EQ(f.total, 300000LL);
+    CHECK_EQ(saldo(CAJA_CAFE), 700000LL);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 0LL);
+
+    // Una salida sin dinero en la caja 2 se detiene (pide autorización).
+    Deuda sinFondo;
+    sinFondo.clienteId = prod.id;
+    sinFondo.tipo = TipoDeuda::PorCobrar;
+    sinFondo.fecha = hoy;
+    sinFondo.monto = 200000;
+    sinFondo.origen = "Préstamo";
+    bool pidio = false;
+    try {
+        repo.registrarDeuda(sinFondo, true);
+    } catch (const SaldoInsuficiente&) {
+        pidio = true;
+    }
+    CHECK(pidio);
+    CHECK_EQ(repo.deudas(FiltroDeudas{}).size(), static_cast<size_t>(0));
+
+    // Fondo de la caja 2 (por traspaso autorizado desde la caja 1).
+    const long tr = repo.traspasarEntreCajas(CAJA_CAFE, hoy, 500000, "Fondo de operaciones");
+    CHECK_EQ(saldo(CAJA_CAFE), 200000LL);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 500000LL);
+    CHECK_ERROR_NEGOCIO(repo.traspasarEntreCajas(CAJA_CAFE, hoy, 999999999, "Demasiado"));
+    // Se anula el traspaso y vuelve; después se fondea con un ingreso directo.
+    repo.anularTraspaso(tr, hoy);
+    CHECK_EQ(saldo(CAJA_CAFE), 700000LL);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 0LL);
+    CHECK_ERROR_NEGOCIO(repo.anularTraspaso(tr, hoy));
+    repo.registrarMovimientoManual(hoy, TipoMovimiento::Ingreso, 1000000, "Fondo de operaciones", CAJA_OPERACIONES);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 1000000LL);
+    CHECK_EQ(saldo(CAJA_CAFE), 700000LL);
+
+    // 2. Préstamo de L 2,000 al cliente: sale de la caja 2; la caja 1 no cambia.
+    Deuda prestamo;
+    prestamo.clienteId = prod.id;
+    prestamo.tipo = TipoDeuda::PorCobrar;
+    prestamo.fecha = hoy;
+    prestamo.monto = 200000;
+    prestamo.origen = "Préstamo";
+    repo.registrarDeuda(prestamo, true);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 800000LL);
+    CHECK_EQ(saldo(CAJA_CAFE), 700000LL);
+    CHECK_EQ(prestamo.caja(), static_cast<int>(CAJA_OPERACIONES));
+
+    // 3. Abono de L 500 a la deuda de L 2,000: quedan L 1,500 y la caja 2 sube L 500.
+    const long ab = repo.registrarAbono(prestamo.id, hoy, 50000, "Primer abono");
+    CHECK_EQ(repo.deudaPorId(prestamo.id)->saldo, 150000LL);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 850000LL);
+    CHECK_EQ(saldo(CAJA_CAFE), 700000LL);
+
+    // 4. Trabajador por día: 5 días x L 350 = L 1,750 de la caja 2.
+    Trabajador t;
+    t.nombre = "Pedro López";
+    t.identidad = "0801-1990-44444";
+    t.cargo = "Patio";
+    t.tarifaDia = 35000;
+    t.tarifaHora = 5000;
+    repo.guardarTrabajador(t);
+    CHECK(t.id > 0);
+    Trabajador repetido;
+    repetido.nombre = "Otro";
+    repetido.identidad = "0801-1990-44444";
+    repetido.tarifaDia = 100;
+    CHECK_ERROR_NEGOCIO(repo.guardarTrabajador(repetido));
+    Trabajador sinTarifa;
+    sinTarifa.nombre = "Sin tarifa";
+    CHECK_ERROR_NEGOCIO(repo.guardarTrabajador(sinTarifa));
+
+    PagoTrabajador pd;
+    pd.trabajadorId = t.id;
+    pd.fecha = hoy;
+    pd.modalidad = PAGO_POR_DIA;
+    pd.cantidad = 5;
+    repo.registrarPagoTrabajador(pd, {});
+    CHECK_EQ(pd.tarifa, 35000LL);
+    CHECK_EQ(pd.bruto, 175000LL);
+    CHECK_EQ(pd.neto, 175000LL);
+    CHECK_EQ(numeroPagoTrabajador(pd.numero), std::string("PT-000001"));
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 675000LL);
+    CHECK_EQ(saldo(CAJA_CAFE), 700000LL);
+
+    // 5. Por hora: 8 h x L 50 = L 400. Acepta decimales (2.5 h).
+    PagoTrabajador ph;
+    ph.trabajadorId = t.id;
+    ph.fecha = hoy;
+    ph.modalidad = PAGO_POR_HORA;
+    ph.cantidad = 8;
+    repo.registrarPagoTrabajador(ph, {});
+    CHECK_EQ(ph.bruto, 40000LL);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 635000LL);
+    CHECK_EQ(calcularPagoTrabajador(2.5, 5000), 12500LL);
+
+    // La tarifa usada queda copiada en el pago aunque después cambie la del trabajador.
+    t.tarifaDia = 40000;
+    repo.guardarTrabajador(t);
+    CHECK_EQ(repo.pagoTrabajadorPorId(pd.id)->tarifa, 35000LL);
+
+    // 6. Anticipo de L 500: sale de la caja 2 y queda pendiente.
+    AnticipoTrabajador an;
+    an.trabajadorId = t.id;
+    an.fecha = hoy;
+    an.monto = 50000;
+    repo.registrarAnticipo(an);
+    CHECK_EQ(numeroAnticipoTrabajador(an.numero), std::string("AT-000001"));
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 585000LL);
+    CHECK_EQ(repo.anticipos(t.id, true).size(), static_cast<size_t>(1));
+    auto rt = repo.resumenTrabajador(t.id);
+    CHECK_EQ(rt.anticiposEntregados, 50000LL);
+    CHECK_EQ(rt.anticiposPendientes, 50000LL);
+    CHECK_EQ(rt.anticiposDescontados, 0LL);
+
+    // Se descuenta en el siguiente pago: 2 días x L 400 = L 800 - L 500 = L 300 entregados.
+    PagoTrabajador pa;
+    pa.trabajadorId = t.id;
+    pa.fecha = hoy;
+    pa.modalidad = PAGO_POR_DIA;
+    pa.cantidad = 2;
+    repo.registrarPagoTrabajador(pa, {an.id});
+    CHECK_EQ(pa.bruto, 80000LL);
+    CHECK_EQ(pa.anticipos, 50000LL);
+    CHECK_EQ(pa.neto, 30000LL);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 555000LL);
+    rt = repo.resumenTrabajador(t.id);
+    CHECK_EQ(rt.anticiposPendientes, 0LL);
+    CHECK_EQ(rt.anticiposDescontados, 50000LL);
+    CHECK_EQ(rt.pagos, 3);
+    // No se descuenta dos veces ni se anula un anticipo ya descontado.
+    PagoTrabajador otra;
+    otra.trabajadorId = t.id;
+    otra.fecha = hoy;
+    otra.cantidad = 1;
+    CHECK_ERROR_NEGOCIO(repo.registrarPagoTrabajador(otra, {an.id}));
+    CHECK_ERROR_NEGOCIO(repo.anularAnticipo(an.id, "error", hoy));
+    // Anticipos mayores que lo ganado no se aceptan.
+    AnticipoTrabajador grande;
+    grande.trabajadorId = t.id;
+    grande.fecha = hoy;
+    grande.monto = 100000;
+    repo.registrarAnticipo(grande);
+    PagoTrabajador corto;
+    corto.trabajadorId = t.id;
+    corto.fecha = hoy;
+    corto.modalidad = PAGO_POR_HORA;
+    corto.cantidad = 1;
+    CHECK_ERROR_NEGOCIO(repo.registrarPagoTrabajador(corto, {grande.id}));
+    repo.anularAnticipo(grande.id, "Se lo devolvió", hoy);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 555000LL);
+    CHECK(repo.anticipoPorId(grande.id)->anulado);
+
+    // 7. Independencia: después de todo esto la caja 1 sigue igual; cada caja ve solo lo suyo.
+    CHECK_EQ(saldo(CAJA_CAFE), 700000LL);
+    for (const auto& m : repo.movimientos(hoy, CAJA_CAFE)) CHECK(m.origen != "PAGO_TRABAJADOR" && m.origen != "PRESTAMO");
+    for (const auto& m : repo.movimientos(hoy, CAJA_OPERACIONES)) CHECK(m.origen != "COMPRA");
+    // Cerrar una caja no cierra la otra.
+    repo.cerrarCaja(hoy, 700000, "", CAJA_CAFE);
+    CHECK(repo.cajaBloqueada(hoy, CAJA_CAFE));
+    CHECK(!repo.cajaBloqueada(hoy, CAJA_OPERACIONES));
+    repo.reabrirCaja(hoy, CAJA_CAFE);
+
+    // 8. Anular revierte el efecto y deja el historial.
+    const size_t movsAntes = repo.movimientos(hoy, CAJA_OPERACIONES).size();
+    repo.anularPagoTrabajador(pa.id, "Se pagó mal", hoy);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 585000LL);
+    CHECK(repo.pagoTrabajadorPorId(pa.id)->anulado);
+    CHECK_EQ(repo.anticipos(t.id, true).size(), static_cast<size_t>(1));  // el anticipo vuelve a quedar pendiente
+    CHECK_ERROR_NEGOCIO(repo.anularPagoTrabajador(pa.id, "otra vez", hoy));
+    repo.anularAbono(ab, hoy);
+    CHECK_EQ(repo.deudaPorId(prestamo.id)->saldo, 200000LL);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 535000LL);
+    repo.anularDeuda(prestamo.id, hoy);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 735000LL);
+    CHECK_EQ(saldo(CAJA_CAFE), 700000LL);
+    CHECK_EQ(repo.movimientos(hoy, CAJA_OPERACIONES).size(), movsAntes + 3);  // nada se borró
+    CHECK_EQ(repo.pagosTrabajadores(hoy, hoy, t.id).size(), static_cast<size_t>(3));
+
+    // Desactivar: ya no aparece en la lista ni se le puede pagar, pero conserva su historial.
+    repo.activarTrabajador(t.id, false);
+    CHECK_EQ(repo.trabajadores().size(), static_cast<size_t>(0));
+    CHECK_EQ(repo.trabajadores(true).size(), static_cast<size_t>(1));
+    CHECK_ERROR_NEGOCIO(repo.registrarPagoTrabajador(otra, {}));
+    CHECK_EQ(repo.resumenTrabajador(t.id).pagos, 2);
+
+    // Una venta se anota aparte: no mueve ninguna de las dos cajas.
+    Venta v;
+    v.fecha = hoy;
+    v.tipoCafe = CAFE_SECO;
+    v.libras = 100;
+    v.precioLibra = 70;
+    repo.registrarVenta(v);
+    CHECK_EQ(saldo(CAJA_CAFE), 700000LL);
+    CHECK_EQ(saldo(CAJA_OPERACIONES), 735000LL);
+}
+
+// ---------------------------------------------------------------- Base de antes de separar las cajas
+// Un préstamo y su abono pasan a la caja de operaciones; la compra y el abono de un comprobante se quedan en
+// la de café. El cierre viejo (contado con las dos juntas) se respeta: la suma de las dos cajas da lo contado.
+static void pruebasMigracionCajas(db::Conexion& con, db::Dialecto dialecto) {
+    const std::string pk = dialecto == db::Dialecto::Access ? "COUNTER PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT";
+    con.ejecutar("CREATE TABLE MovimientosCaja (Id " + pk +
+                 ", Fecha DATETIME NOT NULL, Hora TEXT(8) NOT NULL, Tipo LONG NOT NULL, Origen TEXT(20) NOT NULL, "
+                 "Concepto TEXT(255) NOT NULL, Referencia TEXT(50), Monto CURRENCY NOT NULL, Categoria LONG, Usuario TEXT(50))");
+    con.ejecutar(
+        "CREATE TABLE CierresCaja (Fecha DATETIME NOT NULL PRIMARY KEY, Hora TEXT(8), SaldoInicial CURRENCY NOT NULL, "
+        "Ingresos CURRENCY NOT NULL, Egresos CURRENCY NOT NULL, SaldoEsperado CURRENCY NOT NULL, "
+        "EfectivoContado CURRENCY NOT NULL, Diferencia CURRENCY NOT NULL, Notas TEXT(255), Usuario TEXT(50))");
+    con.ejecutar("CREATE TABLE Deudas (Id LONG NOT NULL PRIMARY KEY, ClienteId LONG NOT NULL, Tipo LONG NOT NULL, "
+                 "Origen TEXT(30) NOT NULL, FacturaId LONG, VentaId LONG, Fecha DATETIME NOT NULL, Vencimiento DATETIME, "
+                 "Monto CURRENCY NOT NULL, Saldo CURRENCY NOT NULL, Concepto TEXT(255), AfectoCaja LONG NOT NULL, "
+                 "Anulada LONG NOT NULL, Categoria LONG, Usuario TEXT(50))");
+    const Fecha hoy = Fecha::hoy();
+    const Fecha ant = hoy.sumarDias(-2);
+    auto mov = [&](int tipo, const char* origen, const char* ref, Centavos monto) {
+        con.preparar("INSERT INTO MovimientosCaja (Fecha, Hora, Tipo, Origen, Concepto, Referencia, Monto, Categoria) "
+                     "VALUES (?, '08:00:00', ?, ?, ?, ?, ?, 0)")
+            .pFecha(ant)
+            .pEntero(tipo)
+            .pTexto(origen)
+            .pTexto(origen)
+            .pTexto(ref)
+            .pDinero(monto)
+            .ejecutar();
+    };
+    mov(1, "MANUAL", "", 1000000);
+    mov(2, "PRESTAMO", "Deuda #1", 200000);
+    mov(1, "ABONO", "Deuda #1", 50000);
+    mov(2, "COMPRA", "P-000001", 300000);
+    mov(1, "ABONO", "Deuda #2", 10000);
+    auto deuda = [&](long id, const char* origen, long facturaId, Centavos monto, Centavos saldo) {
+        auto s = con.preparar("INSERT INTO Deudas (Id, ClienteId, Tipo, Origen, FacturaId, VentaId, Fecha, Monto, Saldo, "
+                              "Concepto, AfectoCaja, Anulada, Categoria) VALUES (?, 1, ?, ?, ?, NULL, ?, ?, ?, ?, 1, 0, 2)");
+        s.pEntero(id).pEntero(facturaId ? 1 : 2).pTexto(origen);
+        if (facturaId)
+            s.pEntero(facturaId);
+        else
+            s.pNulo();
+        s.pFecha(ant).pDinero(monto).pDinero(saldo).pTexto(origen).ejecutar();
+    };
+    deuda(1, "Préstamo", 0, 200000, 150000);
+    deuda(2, "Compra", 5, 100000, 90000);
+    con.preparar("INSERT INTO CierresCaja (Fecha, Hora, SaldoInicial, Ingresos, Egresos, SaldoEsperado, EfectivoContado, "
+                 "Diferencia) VALUES (?, '18:00:00', 0, 10600, 5000, 5600, 5600, 0)")
+        .pFecha(ant)
+        .ejecutar();
+
+    db::crearEsquema(con, dialecto);
+    Repositorio repo(con, dialecto);
+    repo.usarUsuario("admin");
+    const Cliente cli = repo.obtenerORegistrarCliente("0801-1970-55555", "Ana Ruiz", "", 1);
+    con.preparar("UPDATE Deudas SET ClienteId = ?").pEntero(cli.id).ejecutar();
+    const auto movs1 = repo.movimientos(ant, CAJA_CAFE);
+    const auto movs2 = repo.movimientos(ant, CAJA_OPERACIONES);
+    CHECK_EQ(movs1.size(), static_cast<size_t>(3));  // manual, compra y abono del comprobante
+    CHECK_EQ(movs2.size(), static_cast<size_t>(2));  // préstamo y su abono
+    CHECK_EQ(repo.deudaPorId(1)->caja(), static_cast<int>(CAJA_OPERACIONES));
+    CHECK_EQ(repo.deudaPorId(2)->caja(), static_cast<int>(CAJA_CAFE));
+    // Lo contado en el cierre viejo (L 5,600) queda repartido entre las dos cajas.
+    const Centavos s1 = repo.saldoInicial(hoy, CAJA_CAFE);
+    const Centavos s2 = repo.saldoInicial(hoy, CAJA_OPERACIONES);
+    CHECK_EQ(s2, -150000LL);
+    CHECK_EQ(s1, 710000LL);
+    CHECK_EQ(s1 + s2, 560000LL);
+    // Ese día queda cerrado en las dos cajas y no se puede reabrir (se contó junto).
+    CHECK(repo.cajaBloqueada(ant, CAJA_CAFE));
+    CHECK(repo.cajaBloqueada(ant, CAJA_OPERACIONES));
+    CHECK(repo.cierre(ant, CAJA_CAFE)->combinado);
+    CHECK_ERROR_NEGOCIO(repo.reabrirCaja(ant, CAJA_CAFE));
+    CHECK(!repo.diaSinCerrar(hoy, CAJA_CAFE).has_value());
+    CHECK(!repo.diaSinCerrar(hoy, CAJA_OPERACIONES).has_value());
+    // Volver a abrir la base no repite la migración.
+    db::crearEsquema(con, dialecto);
+    CHECK_EQ(repo.movimientos(ant, CAJA_OPERACIONES).size(), static_cast<size_t>(2));
+}
+
 static int ejecutarPruebasBD() {
     db::Conexion con;
 #ifdef _WIN32
@@ -1543,6 +1841,17 @@ static int ejecutarPruebasBD() {
     pruebasDiaCompleto(con, db::Dialecto::Access);
     con.cerrar();
     DeleteFileW(ruta.c_str());
+    // Dos cajas y trabajadores en una base nueva.
+    if (!db::crearArchivoAccess(ruta).empty()) return 1;
+    con.abrir(db::cadenaConexionAccess(rutaUtf8));
+    pruebasCajasYTrabajadores(con, db::Dialecto::Access);
+    con.cerrar();
+    DeleteFileW(ruta.c_str());
+    if (!db::crearArchivoAccess(ruta).empty()) return 1;
+    con.abrir(db::cadenaConexionAccess(rutaUtf8));
+    pruebasMigracionCajas(con, db::Dialecto::Access);
+    con.cerrar();
+    DeleteFileW(ruta.c_str());
 #else
     const char* base = std::getenv("TMPDIR");
     std::string ruta = std::string(base ? base : "/tmp") + "/pruebas_beneficio.db";
@@ -1559,6 +1868,15 @@ static int ejecutarPruebasBD() {
     // Un día completo en una base nueva.
     con.abrir("Driver=SQLite3;Database=" + ruta + ";");
     pruebasDiaCompleto(con, db::Dialecto::SQLite);
+    con.cerrar();
+    std::remove(ruta.c_str());
+    // Dos cajas y trabajadores en una base nueva.
+    con.abrir("Driver=SQLite3;Database=" + ruta + ";");
+    pruebasCajasYTrabajadores(con, db::Dialecto::SQLite);
+    con.cerrar();
+    std::remove(ruta.c_str());
+    con.abrir("Driver=SQLite3;Database=" + ruta + ";");
+    pruebasMigracionCajas(con, db::Dialecto::SQLite);
     con.cerrar();
     std::remove(ruta.c_str());
 #endif

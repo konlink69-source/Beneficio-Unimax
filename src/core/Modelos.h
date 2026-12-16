@@ -272,6 +272,81 @@ struct ResumenDeudas {
     int cantPorCobrar = 0;
 };
 
+// ---------------------------------------------------------------- Trabajadores
+// Se les paga por día o por hora desde la caja de operaciones. Un anticipo es dinero que se les da antes
+// y se descuenta (completo) en un pago posterior.
+enum ModalidadPago { PAGO_POR_DIA = 1, PAGO_POR_HORA = 2 };
+const char* nombreModalidad(int modalidad);   // "Por día", "Por hora"
+const char* unidadModalidad(int modalidad, double cantidad);  // "día"/"días", "hora"/"horas"
+
+struct Trabajador {
+    long id = 0;
+    std::string nombre;
+    std::string identidad;
+    std::string telefono;
+    std::string cargo;
+    Centavos tarifaDia = 0;
+    Centavos tarifaHora = 0;
+    bool activo = true;
+    Fecha fechaRegistro;
+    Centavos tarifa(int modalidad) const { return modalidad == PAGO_POR_HORA ? tarifaHora : tarifaDia; }
+};
+
+struct AnticipoTrabajador {
+    long id = 0;
+    long numero = 0;
+    long trabajadorId = 0;
+    std::string trabajadorNombre;
+    Fecha fecha;
+    std::string hora;
+    Centavos monto = 0;
+    std::string observaciones;
+    long pagoId = 0;          // pago en que se descontó (0 = pendiente)
+    long pagoNumero = 0;
+    bool anulado = false;
+    std::string motivoAnulacion;
+    std::string usuario;
+    bool pendiente() const { return !anulado && pagoId == 0; }
+};
+
+struct PagoTrabajador {
+    long id = 0;
+    long numero = 0;
+    long trabajadorId = 0;
+    std::string trabajadorNombre;
+    std::string trabajadorIdentidad;
+    std::string trabajadorCargo;
+    Fecha fecha;
+    std::string hora;
+    int modalidad = PAGO_POR_DIA;
+    std::optional<Fecha> desde;  // período trabajado (opcional)
+    std::optional<Fecha> hasta;
+    double cantidad = 0;      // días u horas (acepta decimales)
+    Centavos tarifa = 0;      // copia de la tarifa usada en este pago
+    Centavos bruto = 0;       // cantidad x tarifa
+    Centavos anticipos = 0;   // anticipos descontados
+    Centavos neto = 0;        // lo que se entrega: bruto - anticipos
+    std::string observaciones;
+    bool anulado = false;
+    std::string motivoAnulacion;
+    std::string usuario;
+};
+
+// "PT-000012" (pago) y "AT-000003" (anticipo).
+std::string numeroPagoTrabajador(long numero);
+std::string numeroAnticipoTrabajador(long numero);
+// Cantidad x tarifa, redondeado al centavo.
+Centavos calcularPagoTrabajador(double cantidad, Centavos tarifa);
+
+struct ResumenTrabajador {
+    int pagos = 0;
+    Centavos bruto = 0;                  // ganado (pagos sin anular)
+    Centavos pagado = 0;                 // entregado en los pagos (neto)
+    Centavos anticiposEntregados = 0;    // anticipos sin anular
+    Centavos anticiposDescontados = 0;   // ya descontados en un pago
+    Centavos anticiposPendientes = 0;    // por descontar
+};
+
 // ---------------------------------------------------------------- Caja
 // Dos cajas independientes, cada una con su saldo, apertura, cierre e historial:
 //  1. Compra de café: pagos de comprobantes de compra y el dinero que se mete para comprar café.

@@ -1,5 +1,7 @@
 #include "core/Modelos.h"
 
+#include <cmath>
+
 #include "core/Texto.h"
 
 #include <algorithm>
@@ -204,6 +206,29 @@ std::string nombreOrigenMovimiento(const std::string& origen) {
     if (origen == "PAGO_TRABAJADOR") return "Pago a trabajador";
     if (origen == "ANTICIPO") return "Anticipo a trabajador";
     return origen;
+}
+
+const char* nombreModalidad(int modalidad) { return modalidad == PAGO_POR_HORA ? "Por hora" : "Por día"; }
+
+const char* unidadModalidad(int modalidad, double cantidad) {
+    const bool uno = cantidad > 0.999 && cantidad < 1.001;
+    if (modalidad == PAGO_POR_HORA) return uno ? "hora" : "horas";
+    return uno ? "día" : "días";
+}
+
+namespace {
+std::string numeroConPrefijo(const char* prefijo, long numero) {
+    std::string n = std::to_string(numero);
+    if (n.size() < 6) n.insert(0, 6 - n.size(), '0');
+    return std::string(prefijo) + n;
+}
+}  // namespace
+
+std::string numeroPagoTrabajador(long numero) { return numeroConPrefijo("PT-", numero); }
+std::string numeroAnticipoTrabajador(long numero) { return numeroConPrefijo("AT-", numero); }
+
+Centavos calcularPagoTrabajador(double cantidad, Centavos tarifa) {
+    return static_cast<Centavos>(std::llround(cantidad * static_cast<double>(tarifa)));
 }
 
 std::string Recordatorio::resumenCorto() const {
