@@ -200,6 +200,9 @@ std::string nombreOrigenMovimiento(const std::string& origen) {
     if (origen == "PRESTAMO") return "Préstamo / deuda";
     if (origen == "ANULACION") return "Anulación";
     if (origen == "MANUAL") return "Manual";
+    if (origen == "TRASPASO") return "Traspaso entre cajas";
+    if (origen == "PAGO_TRABAJADOR") return "Pago a trabajador";
+    if (origen == "ANTICIPO") return "Anticipo a trabajador";
     return origen;
 }
 
@@ -217,6 +220,7 @@ std::string Recordatorio::resumenCorto() const {
         agregar(std::to_string(proximas.size()) + (proximas.size() == 1 ? " vence pronto" : " vencen pronto"));
     if (faltaPrecioHoy) agregar("falta el precio del café de hoy");
     if (diaSinCerrar) agregar("caja del " + diaSinCerrar->texto() + " sin cerrar");
+    if (diaSinCerrarOperaciones) agregar("caja de operaciones del " + diaSinCerrarOperaciones->texto() + " sin cerrar");
     return r;
 }
 
@@ -246,6 +250,13 @@ std::string Empresa::lineaDatos() const {
 }  // namespace bu
 
 namespace bu {
+int Deuda::caja() const { return (facturaId || ventaId) ? CAJA_CAFE : CAJA_OPERACIONES; }
+
+const char* nombreCaja(int caja) {
+    return caja == CAJA_OPERACIONES ? "Caja de operaciones y administración" : "Caja de compra de café";
+}
+const char* nombreCortoCaja(int caja) { return caja == CAJA_OPERACIONES ? "Operaciones" : "Compra de café"; }
+
 const char* nombreCuenta(int categoria) {
     return categoria == CATEGORIA_UVA ? "Uva" : (categoria == CATEGORIA_PERGAMINO ? "Pergamino" : "General");
 }

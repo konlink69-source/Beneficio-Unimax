@@ -66,6 +66,9 @@ Factura leerFactura(const Sentencia& s) {
     return f;
 }
 
+// Cliente interno (oculto) para las ventas sin comprador: la tabla Ventas exige un cliente.
+const char* const DNI_SIN_COMPRADOR = "SIN-COMPRADOR";
+
 const char* const SELECT_VENTA =
     "SELECT v.Id, v.Numero, v.Fecha, v.ClienteId, c.Nombre, c.DNI, v.TipoCafeId, v.Libras, v.PrecioLibra, "
     "v.Total, v.Recibido, v.Saldo, v.Observaciones, v.Anulada "
@@ -87,12 +90,22 @@ Venta leerVenta(const Sentencia& s) {
     v.saldo = s.dinero(12);
     v.observaciones = s.texto(13);
     v.anulada = s.entero(14) != 0;
+    if (v.clienteDni == DNI_SIN_COMPRADOR) {  // venta sin comprador
+        v.clienteId = 0;
+        v.clienteNombre.clear();
+        v.clienteDni.clear();
+    }
     return v;
 }
 
-const char* const SELECT_CIERRE =
-    "SELECT Fecha, Hora, SaldoInicial, Ingresos, Egresos, SaldoEsperado, EfectivoContado, Diferencia, Notas "
-    "FROM CierresCaja";
+// Cada caja guarda sus aperturas y cierres en su propia tabla.
+const char* tablaCierres(int caja) { return caja == CAJA_OPERACIONES ? "CierresOperaciones" : "CierresCaja"; }
+const char* tablaAperturas(int caja) { return caja == CAJA_OPERACIONES ? "AperturasOperaciones" : "AperturasCaja"; }
+
+std::string selectCierre(int caja) {
+    return std::string("SELECT Fecha, Hora, SaldoInicial, Ingresos, Egresos, SaldoEsperado, EfectivoContado, Diferencia, Notas, "
+                       "Combinado FROM ") + tablaCierres(caja);
+}
 
 CierreCaja leerCierre(const Sentencia& s) {
     CierreCaja c;
@@ -105,6 +118,7 @@ CierreCaja leerCierre(const Sentencia& s) {
     c.efectivoContado = s.dinero(7);
     c.diferencia = s.dinero(8);
     c.notas = s.texto(9);
+    c.combinado = s.entero(10) != 0;
     return c;
 }
 
@@ -217,8 +231,9 @@ long Repositorio::ultimoId() {
 
 // ================================================================ Clientes
 std::vector<Cliente> Repositorio::clientes(bool incluirInactivos) {
-    std::string sql = "SELECT Id, Nombre, DNI, Telefono, Direccion, Tipo, Activo, RTN, Carnet FROM Clientes";
-    if (!incluirInactivos) sql += " WHERE Activo = 1";
+    std::string sql = "SELECT Id, Nombre, DNI, Telefono, Direccion, Tipo, Activo, RTN, Carnet FROM Clientes WHERE DNI <> '" +
+                      std::string(DNI_SIN_COMPRADOR) + "'";
+    if (!incluirInactivos) sql += " AND Activo = 1";
     sql += " ORDER BY Nombre";
     auto s = c_.preparar(sql);
     s.ejecutar();
@@ -473,7 +488,7 @@ long Repositorio::registrarFactura(Factura& f) {
     if (f.fecha > Fecha::hoy())
         throw ErrorNegocio(f.sinCaja ? "Una factura anterior no puede tener fecha futura."
                                      : "El comprobante no puede tener fecha futura (" + f.fecha.texto() + ").");
-    if (f.pagado > 0 && !f.sinCaja) exigirCajaAbierta(f.fecha, "registrar un comprobante con pago en efectivo");
+    if (f.pagado > 0 && !f.sinCaja) exigirCajaAbierta(CAJA_CAFE, f.fecha, "registrar un comprobante con pago en efectivo");
 
     db::Transaccion tx(c_);
     insertarFactura(f, *cliente);
@@ -549,7 +564,7 @@ void Repositorio::insertarFactura(Factura& f, const Cliente& cliente) {
         insertarDeuda(d);
     }
     if (f.pagado > 0 && !f.sinCaja)
-        insertarMovimiento(f.categoria, f.fecha, TipoMovimiento::Egreso, "COMPRA", "Pago de café a " + cliente.nombre, ref, f.pagado);
+        insertarMovimiento(CAJA_CAFE, f.categoria, f.fecha, TipoMovimiento::Egreso, "COMPRA", "Pago de café a " + cliente.nombre, ref, f.pagado);
 }
 
 std::optional<Factura> Repositorio::facturaPorId(long id) {
@@ -793,7 +808,7 @@ long Repositorio::liquidarDeposito(long depositoId, const Fecha& fecha, double l
     if (f.saldo > 0 && f.vencimientoSaldo && *f.vencimientoSaldo < f.fecha)
         throw ErrorNegocio("La fecha de pago del saldo no puede ser anterior a la fecha de la venta.");
     if (f.saldo <= 0) f.vencimientoSaldo.reset();
-    if (f.pagado > 0) exigirCajaAbierta(f.fecha, "pagar café en depósito");
+    if (f.pagado > 0) exigirCajaAbierta(CAJA_CAFE, f.fecha, "pagar café en depósito");
 
     db::Transaccion tx(c_);
     insertarFactura(f, *cliente);
@@ -866,7 +881,7 @@ void Repositorio::anularFactura(long id, const std::string& motivo, const Fecha&
             "Anule primero esos abonos en la pestaña Deudas.");
     // Una factura anterior no sacó dinero de la caja: al anularla no se devuelve nada a la caja.
     const bool devolverPago = f->pagado > 0 && !f->sinCaja;
-    if (devolverPago) exigirCajaAbierta(hoy, "anular el comprobante");
+    if (devolverPago) exigirCajaAbierta(CAJA_CAFE, hoy, "anular el comprobante");
 
     db::Transaccion tx(c_);
     c_.preparar("UPDATE Facturas SET Anulada = 1, FechaAnulacion = ?, MotivoAnulacion = ? WHERE Id = ?")
@@ -877,7 +892,7 @@ void Repositorio::anularFactura(long id, const std::string& motivo, const Fecha&
     if (d && !d->anulada) c_.preparar("UPDATE Deudas SET Anulada = 1 WHERE Id = ?").pEntero(d->id).ejecutar();
     const std::string ref = "Comprobante " + f->numeroTexto();
     if (devolverPago)
-        insertarMovimiento(f->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION",
+        insertarMovimiento(CAJA_CAFE, f->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION",
                            "Anulación del comprobante " + f->numeroTexto() + " (devolución del pago)", ref,
                            f->pagado);
     anotar("Compra", "Anuló el comprobante " + f->numeroTexto() + " de " + f->clienteNombre,
@@ -905,7 +920,7 @@ void Repositorio::eliminarFactura(long id, const std::string& motivo) {
         s.pTexto(ref).ejecutar();
         while (s.siguiente()) movs.emplace_back(s.entero(1), s.fecha(2).value_or(Fecha()));
     }
-    for (const auto& m : movs) exigirCajaAbierta(m.second, "borrar el comprobante");
+    for (const auto& m : movs) exigirCajaAbierta(CAJA_CAFE, m.second, "borrar el comprobante");
 
     db::Transaccion tx(c_);
     for (const auto& m : movs) c_.preparar("DELETE FROM MovimientosCaja WHERE Id = ?").pEntero(m.first).ejecutar();
@@ -951,28 +966,44 @@ long Repositorio::siguienteNumeroVenta() {
     return std::max(n + 1, configEntero("NumeroInicialVenta", 1));
 }
 
+long Repositorio::idSinComprador() {
+    auto s = c_.preparar("SELECT Id FROM Clientes WHERE DNI = ?");
+    s.pTexto(DNI_SIN_COMPRADOR).ejecutar();
+    if (s.siguiente()) return s.entero(1);
+    c_.preparar("INSERT INTO Clientes (Nombre, DNI, Telefono, Direccion, Tipo, Activo, FechaRegistro) VALUES (?, ?, '', '', ?, 0, ?)")
+        .pTexto("(Venta sin comprador)")
+        .pTexto(DNI_SIN_COMPRADOR)
+        .pEntero(CLIENTE_COMPRADOR)
+        .pFecha(Fecha::hoy())
+        .ejecutar();
+    return ultimoId();
+}
+
+// La venta solo registra lo vendido y el dinero que entró (para saber cuánto se ha ganado).
+// Es totalmente aparte: NO mueve ninguna caja ni crea deudas. El comprador es opcional.
 long Repositorio::registrarVenta(Venta& v) {
     v.libras = redondear(v.libras, 2);
     v.precioLibra = redondear(v.precioLibra, 4);
     v.total = calcularSubtotal(v.libras, v.precioLibra);
-    v.saldo = v.total - v.recibido;
-    const auto cliente = clientePorId(v.clienteId);
-    if (!cliente) throw ErrorNegocio("Seleccione o registre el comprador.");
+    v.recibido = v.total;
+    v.saldo = 0;
+    v.vencimientoSaldo.reset();
+    std::optional<Cliente> cliente;
+    if (v.clienteId) {
+        cliente = clientePorId(v.clienteId);
+        if (!cliente) throw ErrorNegocio("El comprador elegido no existe.");
+    }
     if (!v.fecha.valida()) throw ErrorNegocio("La fecha de la venta no es válida.");
     if (v.fecha > Fecha::hoy()) throw ErrorNegocio("La venta no puede tener fecha futura.");
     if (v.tipoCafe < 1 || v.tipoCafe > NUM_TIPOS_CAFE) throw ErrorNegocio("Seleccione el tipo de café.");
     if (v.libras <= 0) throw ErrorNegocio("Escriba el peso vendido.");
-    if (v.precioLibra <= 0) throw ErrorNegocio("Escriba el precio por libra.");
-    if (v.recibido < 0) throw ErrorNegocio("El monto recibido no puede ser negativo.");
-    if (v.recibido > v.total) throw ErrorNegocio("El monto recibido no puede ser mayor que el total de la venta.");
-    if (v.saldo > 0 && v.vencimientoSaldo && *v.vencimientoSaldo < v.fecha)
-        throw ErrorNegocio("La fecha de cobro del saldo no puede ser anterior a la fecha de la venta.");
-    if (v.recibido > 0) exigirCajaAbierta(v.fecha, "registrar una venta cobrada en efectivo");
+    if (v.precioLibra <= 0) throw ErrorNegocio("Escriba el precio.");
 
     db::Transaccion tx(c_);
+    const long clienteId = cliente ? cliente->id : idSinComprador();
     v.numero = siguienteNumeroVenta();
-    v.clienteNombre = cliente->nombre;
-    v.clienteDni = cliente->dni;
+    v.clienteNombre = cliente ? cliente->nombre : std::string();
+    v.clienteDni = cliente ? cliente->dni : std::string();
     v.anulada = false;
     v.observaciones = limitarTexto(v.observaciones);
     c_.preparar(
@@ -980,7 +1011,7 @@ long Repositorio::registrarVenta(Venta& v) {
           "Observaciones, Anulada, Usuario) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)")
         .pEntero(v.numero)
         .pFecha(v.fecha)
-        .pEntero(v.clienteId)
+        .pEntero(clienteId)
         .pEntero(v.tipoCafe)
         .pDecimal(v.libras)
         .pDecimal(v.precioLibra)
@@ -991,27 +1022,9 @@ long Repositorio::registrarVenta(Venta& v) {
         .pTexto(usuario_)
         .ejecutar();
     v.id = ultimoId();
-    if (v.saldo > 0) {
-        Deuda d;
-        d.clienteId = v.clienteId;
-        d.tipo = TipoDeuda::PorCobrar;
-        d.origen = "Venta";
-        d.ventaId = v.id;
-        d.fecha = v.fecha;
-        d.vencimiento = v.vencimientoSaldo;
-        d.monto = v.saldo;
-        d.saldo = v.saldo;
-        d.concepto = "Saldo pendiente de la venta #" + std::to_string(v.numero);
-        d.categoria = categoriaDe(v.tipoCafe);
-        insertarDeuda(d);
-    }
-    if (v.recibido > 0)
-        insertarMovimiento(categoriaDe(v.tipoCafe), v.fecha, TipoMovimiento::Ingreso, "VENTA", "Venta de café a " + cliente->nombre,
-                           "Venta #" + std::to_string(v.numero), v.recibido);
-    anotar("Venta", "Registró la venta #" + std::to_string(v.numero) + " a " + cliente->nombre,
-           std::string(nombreTipoCafe(v.tipoCafe)) + " " + formatoDecimal(v.libras, 2) + " lb a L " +
-               formatoDecimal(v.precioLibra, 2) + "/lb. Total " + formatoLempiras(v.total) + ", recibido " +
-               formatoLempiras(v.recibido));
+    anotar("Venta", "Registró la venta #" + std::to_string(v.numero) + (cliente ? " a " + cliente->nombre : std::string()),
+           std::string(nombreTipoCafe(v.tipoCafe)) + " " + formatoDecimal(v.libras, 2) + " lb. Total " +
+               formatoLempiras(v.total) + ". No mueve la caja.");
     tx.confirmar();
     return v.id;
 }
@@ -1036,7 +1049,15 @@ void Repositorio::anularVenta(long id, const std::string& motivo, const Fecha& h
     const auto d = deudaDeComprobante("VentaId", id);
     if (d && !d->anulada && abonosActivos(d->id) > 0)
         throw ErrorNegocio("El saldo de esta venta ya tiene abonos. Anule primero esos abonos en la pestaña Deudas.");
-    if (v.recibido > 0) exigirCajaAbierta(hoy, "anular la venta");
+    // Las ventas de antes (cuando la venta entraba a la caja) tienen su movimiento: se devuelve.
+    // Las de ahora no mueven ninguna caja.
+    std::optional<std::pair<int, int>> movOriginal;  // caja, cuenta
+    {
+        auto m = c_.preparar("SELECT Caja, Categoria FROM MovimientosCaja WHERE Origen = 'VENTA' AND Referencia = ?");
+        m.pTexto("Venta #" + std::to_string(v.numero)).ejecutar();
+        if (m.siguiente()) movOriginal = std::make_pair(static_cast<int>(m.entero(1)), static_cast<int>(m.entero(2)));
+    }
+    if (movOriginal && v.recibido > 0) exigirCajaAbierta(movOriginal->first, hoy, "anular la venta");
 
     db::Transaccion tx(c_);
     c_.preparar("UPDATE Ventas SET Anulada = 1, FechaAnulacion = ?, MotivoAnulacion = ? WHERE Id = ?")
@@ -1045,11 +1066,11 @@ void Repositorio::anularVenta(long id, const std::string& motivo, const Fecha& h
         .pEntero(id)
         .ejecutar();
     if (d && !d->anulada) c_.preparar("UPDATE Deudas SET Anulada = 1 WHERE Id = ?").pEntero(d->id).ejecutar();
-    if (v.recibido > 0)
-        insertarMovimiento(categoriaDe(v.tipoCafe), hoy, TipoMovimiento::Egreso, "ANULACION",
+    if (movOriginal && v.recibido > 0)
+        insertarMovimiento(movOriginal->first, movOriginal->second, hoy, TipoMovimiento::Egreso, "ANULACION",
                            "Anulación de la venta #" + std::to_string(v.numero) + " (devolución del cobro)",
                            "Venta #" + std::to_string(v.numero), v.recibido);
-    anotar("Venta", "Anuló la venta #" + std::to_string(v.numero) + " a " + v.clienteNombre,
+    anotar("Venta", "Anuló la venta #" + std::to_string(v.numero) + (v.clienteNombre.empty() ? "" : " a " + v.clienteNombre),
            "Motivo: " + recortar(motivo) + ". Total " + formatoLempiras(v.total));
     tx.confirmar();
 }
@@ -1087,7 +1108,10 @@ long Repositorio::registrarDeuda(Deuda& d, bool afectaCaja) {
     if (d.origen.empty()) d.origen = "Otro";
     d.concepto = limitarTexto(d.concepto);
     if (d.concepto.empty()) d.concepto = d.origen;
-    if (afectaCaja) exigirCajaAbierta(d.fecha, "registrar un préstamo que mueve dinero de caja");
+    if (afectaCaja) {
+        exigirCajaAbierta(CAJA_OPERACIONES, d.fecha, "registrar un préstamo que mueve dinero de caja");
+        if (d.tipo == TipoDeuda::PorCobrar) exigirSaldo(CAJA_OPERACIONES, d.fecha, d.monto, "entregar ese préstamo");
+    }
 
     db::Transaccion tx(c_);
     d.saldo = d.monto;
@@ -1101,10 +1125,10 @@ long Repositorio::registrarDeuda(Deuda& d, bool afectaCaja) {
     const std::string ref = "Deuda #" + std::to_string(d.id);
     if (afectaCaja) {
         if (d.tipo == TipoDeuda::PorCobrar)
-            insertarMovimiento(d.categoria, d.fecha, TipoMovimiento::Egreso, "PRESTAMO",
+            insertarMovimiento(CAJA_OPERACIONES, d.categoria, d.fecha, TipoMovimiento::Egreso, "PRESTAMO",
                                d.origen + " a " + cliente->nombre + ": " + d.concepto, ref, d.monto);
         else
-            insertarMovimiento(d.categoria, d.fecha, TipoMovimiento::Ingreso, "PRESTAMO",
+            insertarMovimiento(CAJA_OPERACIONES, d.categoria, d.fecha, TipoMovimiento::Ingreso, "PRESTAMO",
                                "Dinero recibido de " + cliente->nombre + ": " + d.concepto, ref, d.monto);
     }
     anotar("Deuda", "Registró una deuda de " + cliente->nombre + " (" + tipoDeudaTexto(d.tipo) + ")",
@@ -1173,7 +1197,11 @@ long Repositorio::registrarAbono(long deudaId, const Fecha& fecha, Centavos mont
     if (fecha < d->fecha)
         throw ErrorNegocio("La fecha del abono no puede ser anterior a la fecha de la deuda (" + d->fecha.texto() + ").");
     if (fecha > Fecha::hoy()) throw ErrorNegocio("El abono no puede tener fecha futura.");
-    exigirCajaAbierta(fecha, "registrar el abono");
+    exigirCajaAbierta(d->caja(), fecha, "registrar el abono");
+    // En la caja de operaciones no se puede quedar en negativo sin autorización. Los pagos de café (saldos
+    // de comprobantes) siguen como las compras: se avisa en pantalla si la caja queda baja.
+    if (d->tipo == TipoDeuda::PorPagar && d->caja() == CAJA_OPERACIONES)
+        exigirSaldo(CAJA_OPERACIONES, fecha, monto, "pagar ese abono");
 
     db::Transaccion tx(c_);
     c_.preparar(
@@ -1194,10 +1222,10 @@ long Repositorio::registrarAbono(long deudaId, const Fecha& fecha, Centavos mont
         throw ErrorNegocio("El saldo de la deuda cambió mientras se registraba el abono. Vuelva a abrir la deuda e intente de nuevo.");
     const std::string ref = "Deuda #" + std::to_string(deudaId);
     if (d->tipo == TipoDeuda::PorCobrar)
-        insertarMovimiento(d->categoria, fecha, TipoMovimiento::Ingreso, "ABONO", "Abono de " + d->clienteNombre + " a su deuda", ref,
+        insertarMovimiento(d->caja(), d->categoria, fecha, TipoMovimiento::Ingreso, "ABONO", "Abono de " + d->clienteNombre + " a su deuda", ref,
                            monto);
     else
-        insertarMovimiento(d->categoria, fecha, TipoMovimiento::Egreso, "ABONO", "Pago a " + d->clienteNombre + " (deuda del beneficio)",
+        insertarMovimiento(d->caja(), d->categoria, fecha, TipoMovimiento::Egreso, "ABONO", "Pago a " + d->clienteNombre + " (deuda del beneficio)",
                            ref, monto);
     anotar("Deuda",
            std::string(d->tipo == TipoDeuda::PorCobrar ? "Recibió un abono de " : "Pagó un abono a ") + d->clienteNombre,
@@ -1234,7 +1262,7 @@ void Repositorio::anularAbono(long abonoId, const Fecha& hoy) {
     if (s.entero(3) != 0) throw ErrorNegocio("El abono ya está anulado.");
     const auto d = deudaPorId(deudaId);
     if (!d) throw ErrorNegocio("La deuda del abono no existe.");
-    exigirCajaAbierta(hoy, "anular el abono");
+    exigirCajaAbierta(d->caja(), hoy, "anular el abono");
 
     db::Transaccion tx(c_);
     auto a = c_.preparar("UPDATE Abonos SET Anulado = 1 WHERE Id = ? AND Anulado = 0");
@@ -1243,10 +1271,10 @@ void Repositorio::anularAbono(long abonoId, const Fecha& hoy) {
     c_.preparar("UPDATE Deudas SET Saldo = Saldo + ? WHERE Id = ?").pDinero(monto).pEntero(deudaId).ejecutar();
     const std::string ref = "Deuda #" + std::to_string(deudaId);
     if (d->tipo == TipoDeuda::PorCobrar)
-        insertarMovimiento(d->categoria, hoy, TipoMovimiento::Egreso, "ANULACION", "Anulación de abono de " + d->clienteNombre, ref,
+        insertarMovimiento(d->caja(), d->categoria, hoy, TipoMovimiento::Egreso, "ANULACION", "Anulación de abono de " + d->clienteNombre, ref,
                            monto);
     else
-        insertarMovimiento(d->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION", "Anulación de pago a " + d->clienteNombre, ref,
+        insertarMovimiento(d->caja(), d->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION", "Anulación de pago a " + d->clienteNombre, ref,
                            monto);
     anotar("Deuda", "Anuló un abono de " + formatoLempiras(monto) + " (" + d->clienteNombre + ")");
     tx.confirmar();
@@ -1263,17 +1291,17 @@ void Repositorio::anularDeuda(long deudaId, const Fecha& hoy) {
     if (d->ventaId)
         throw ErrorNegocio("Esta deuda es el saldo de una venta. Para quitarla, anule la venta en la pestaña Ventas.");
     if (abonosActivos(deudaId) > 0) throw ErrorNegocio("La deuda tiene abonos. Anule primero los abonos.");
-    if (d->afectoCaja) exigirCajaAbierta(hoy, "anular la deuda");
+    if (d->afectoCaja) exigirCajaAbierta(d->caja(), hoy, "anular la deuda");
 
     db::Transaccion tx(c_);
     c_.preparar("UPDATE Deudas SET Anulada = 1 WHERE Id = ?").pEntero(deudaId).ejecutar();
     const std::string ref = "Deuda #" + std::to_string(deudaId);
     if (d->afectoCaja) {
         if (d->tipo == TipoDeuda::PorCobrar)
-            insertarMovimiento(d->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION",
+            insertarMovimiento(d->caja(), d->categoria, hoy, TipoMovimiento::Ingreso, "ANULACION",
                                "Anulación de préstamo a " + d->clienteNombre + " (devolución)", ref, d->monto);
         else
-            insertarMovimiento(d->categoria, hoy, TipoMovimiento::Egreso, "ANULACION",
+            insertarMovimiento(d->caja(), d->categoria, hoy, TipoMovimiento::Egreso, "ANULACION",
                                "Anulación de dinero recibido de " + d->clienteNombre + " (devolución)", ref, d->monto);
     }
     anotar("Deuda", "Anuló la deuda de " + d->clienteNombre, formatoLempiras(d->monto) + ": " + d->concepto);
@@ -1322,11 +1350,11 @@ std::map<long, ResumenDeudas> Repositorio::resumenDeudasPorCliente() {
 }
 
 // ================================================================ Caja
-long Repositorio::insertarMovimiento(int categoria, const Fecha& f, TipoMovimiento t, const std::string& origen,
+long Repositorio::insertarMovimiento(int caja, int categoria, const Fecha& f, TipoMovimiento t, const std::string& origen,
                                      const std::string& concepto, const std::string& referencia, Centavos monto) {
     c_.preparar(
-          "INSERT INTO MovimientosCaja (Fecha, Hora, Tipo, Origen, Concepto, Referencia, Monto, Usuario, Categoria) "
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          "INSERT INTO MovimientosCaja (Fecha, Hora, Tipo, Origen, Concepto, Referencia, Monto, Usuario, Categoria, Caja) "
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .pFecha(f)
         .pTexto(horaActual())
         .pEntero(static_cast<long>(t))
@@ -1336,12 +1364,13 @@ long Repositorio::insertarMovimiento(int categoria, const Fecha& f, TipoMovimien
         .pDinero(monto)
         .pTexto(usuario_)
         .pEntero(categoria)
+        .pEntero(caja == CAJA_OPERACIONES ? CAJA_OPERACIONES : CAJA_CAFE)
         .ejecutar();
     return ultimoId();
 }
 
-std::optional<Fecha> Repositorio::ultimoCierre(const std::optional<Fecha>& antesDe) {
-    std::string sql = "SELECT MAX(Fecha) FROM CierresCaja";
+std::optional<Fecha> Repositorio::ultimoCierre(const std::optional<Fecha>& antesDe, int caja) {
+    std::string sql = std::string("SELECT MAX(Fecha) FROM ") + tablaCierres(caja);
     if (antesDe) sql += " WHERE Fecha < ?";
     auto s = c_.preparar(sql);
     if (antesDe) s.pFecha(*antesDe);
@@ -1350,22 +1379,39 @@ std::optional<Fecha> Repositorio::ultimoCierre(const std::optional<Fecha>& antes
     return s.fecha(1);
 }
 
-bool Repositorio::cajaBloqueada(const Fecha& f) {
-    auto s = c_.preparar("SELECT COUNT(*) FROM CierresCaja WHERE Fecha >= ?");
+bool Repositorio::cajaBloqueada(const Fecha& f, int caja) {
+    auto s = c_.preparar(std::string("SELECT COUNT(*) FROM ") + tablaCierres(caja) + " WHERE Fecha >= ?");
     s.pFecha(f).ejecutar();
-    return s.siguiente() && s.entero(1) > 0;
+    if (s.siguiente() && s.entero(1) > 0) return true;
+    if (caja == CAJA_OPERACIONES) {
+        // Los días que se cerraron con las dos cajas juntas (antes de separarlas) quedan cerrados también aquí.
+        auto c = c_.preparar("SELECT COUNT(*) FROM CierresCaja WHERE Fecha >= ? AND Combinado = 1");
+        c.pFecha(f).ejecutar();
+        return c.siguiente() && c.entero(1) > 0;
+    }
+    return false;
 }
 
-void Repositorio::exigirCajaAbierta(const Fecha& f, const std::string& accion) {
-    if (cajaBloqueada(f))
-        throw ErrorNegocio("La caja del " + f.texto() + " ya está cerrada. Para " + accion +
-                           " con esa fecha, primero reabra la caja en la pestaña Caja "
+void Repositorio::exigirCajaAbierta(int caja, const Fecha& f, const std::string& accion) {
+    if (cajaBloqueada(f, caja))
+        throw ErrorNegocio(std::string("La ") + nombreCaja(caja) + " del " + f.texto() + " ya está cerrada. Para " + accion +
+                           " con esa fecha, primero reabra esa caja en la pestaña Caja "
                            "(solo se puede reabrir el último cierre).");
 }
 
-std::pair<Centavos, Centavos> Repositorio::sumarMovimientos(const std::string& condicion,
+void Repositorio::exigirSaldo(int caja, const Fecha& f, Centavos salida, const std::string& accion) {
+    if (permitirNegativo_) return;
+    const Centavos saldo = resumenCaja(f, caja).esperado;
+    if (saldo - salida < 0)
+        throw SaldoInsuficiente(std::string("En la ") + nombreCaja(caja) + " hay " + formatoLempiras(saldo) + " y para " + accion +
+                                " se necesitan " + formatoLempiras(salida) + ". La caja quedaría en " +
+                                formatoLempiras(saldo - salida) + ".");
+}
+
+std::pair<Centavos, Centavos> Repositorio::sumarMovimientos(int caja, const std::string& condicion,
                                                             const std::vector<Fecha>& fechas) {
-    auto s = c_.preparar("SELECT Tipo, SUM(Monto) FROM MovimientosCaja WHERE " + condicion + " GROUP BY Tipo");
+    auto s = c_.preparar("SELECT Tipo, SUM(Monto) FROM MovimientosCaja WHERE Caja = ? AND " + condicion + " GROUP BY Tipo");
+    s.pEntero(caja);
     for (const auto& f : fechas) s.pFecha(f);
     s.ejecutar();
     std::pair<Centavos, Centavos> r{0, 0};
@@ -1378,25 +1424,36 @@ std::pair<Centavos, Centavos> Repositorio::sumarMovimientos(const std::string& c
     return r;
 }
 
-Centavos Repositorio::saldoInicial(const Fecha& f) {
-    const auto anterior = ultimoCierre(f);
+Centavos Repositorio::saldoInicial(const Fecha& f, int caja) {
+    const auto anterior = ultimoCierre(f, caja);
     Centavos base = 0;
     std::pair<Centavos, Centavos> sumas;
     if (anterior) {
-        base = cierre(*anterior)->efectivoContado;
-        sumas = sumarMovimientos("Fecha > ? AND Fecha < ?", {*anterior, f});
+        const auto c = cierre(*anterior, caja);
+        base = c->efectivoContado;
+        if (c->combinado) {
+            // Ese día se contó el dinero de las dos cajas juntas: lo que era de la caja de operaciones
+            // (préstamos y abonos hasta esa fecha) no es de esta caja.
+            const auto otra = sumarMovimientos(CAJA_OPERACIONES, "Fecha <= ?", {*anterior});
+            base -= otra.first - otra.second;
+        }
+        sumas = sumarMovimientos(caja, "Fecha > ? AND Fecha < ?", {*anterior, f});
     } else {
-        base = parsearMonto(config("SaldoAperturaCaja", "0")).value_or(0);
-        sumas = sumarMovimientos("Fecha < ?", {f});
+        base = parsearMonto(config(caja == CAJA_OPERACIONES ? "SaldoAperturaOperaciones" : "SaldoAperturaCaja", "0")).value_or(0);
+        sumas = sumarMovimientos(caja, "Fecha < ?", {f});
     }
     return base + sumas.first - sumas.second;
 }
 
-std::vector<MovimientoCaja> Repositorio::movimientos(const Fecha& f) {
+std::vector<MovimientoCaja> Repositorio::movimientos(const Fecha& f, int caja) {
+    return movimientosEntre(f, f, caja);
+}
+
+std::vector<MovimientoCaja> Repositorio::movimientosEntre(const Fecha& desde, const Fecha& hasta, int caja) {
     auto s = c_.preparar(
-        "SELECT Id, Fecha, Hora, Tipo, Origen, Concepto, Referencia, Monto, Usuario, Categoria FROM MovimientosCaja "
-        "WHERE Fecha = ? ORDER BY Hora, Id");
-    s.pFecha(f).ejecutar();
+        "SELECT Id, Fecha, Hora, Tipo, Origen, Concepto, Referencia, Monto, Usuario, Categoria, Caja FROM MovimientosCaja "
+        "WHERE Caja = ? AND Fecha >= ? AND Fecha <= ? ORDER BY Fecha, Hora, Id");
+    s.pEntero(caja).pFecha(desde).pFecha(hasta).ejecutar();
     std::vector<MovimientoCaja> r;
     while (s.siguiente()) {
         MovimientoCaja m;
@@ -1410,48 +1467,52 @@ std::vector<MovimientoCaja> Repositorio::movimientos(const Fecha& f) {
         m.monto = s.dinero(8);
         m.usuario = s.texto(9);
         m.categoria = static_cast<int>(s.entero(10));
+        m.caja = static_cast<int>(s.entero(11));
         r.push_back(m);
     }
     return r;
 }
 
-void Repositorio::registrarApertura(const Fecha& f, Centavos monto) {
+void Repositorio::registrarApertura(const Fecha& f, Centavos monto, int caja) {
     if (!f.valida()) throw ErrorNegocio("La fecha no es válida.");
     if (monto < 0) throw ErrorNegocio("El dinero de apertura no puede ser negativo.");
-    exigirCajaAbierta(f, "registrar la apertura");
-    const Centavos anterior = saldoInicial(f);
+    exigirCajaAbierta(caja, f, "registrar la apertura");
+    const Centavos anterior = saldoInicial(f, caja);
     db::Transaccion tx(c_);
-    c_.preparar("DELETE FROM AperturasCaja WHERE Fecha = ?").pFecha(f).ejecutar();
-    c_.preparar("INSERT INTO AperturasCaja (Fecha, Hora, Monto, SaldoAnterior, Usuario) VALUES (?, ?, ?, ?, ?)")
+    c_.preparar(std::string("DELETE FROM ") + tablaAperturas(caja) + " WHERE Fecha = ?").pFecha(f).ejecutar();
+    c_.preparar(std::string("INSERT INTO ") + tablaAperturas(caja) +
+                " (Fecha, Hora, Monto, SaldoAnterior, Usuario) VALUES (?, ?, ?, ?, ?)")
         .pFecha(f)
         .pTexto(horaActual())
         .pDinero(monto)
         .pDinero(anterior)
         .pTexto(usuario_)
         .ejecutar();
-    anotar("Caja", "Abrió la caja del " + f.texto() + " con " + formatoLempiras(monto),
+    anotar("Caja", std::string("Abrió la c") + (nombreCaja(caja) + 1) + " del " + f.texto() + " con " + formatoLempiras(monto),
            monto == anterior ? "Coincide con lo que quedó." : "Quedaron " + formatoLempiras(anterior) + " (diferencia " +
                                                                  formatoLempiras(monto - anterior) + ").");
     tx.confirmar();
 }
 
-std::optional<Centavos> Repositorio::apertura(const Fecha& f) {
-    auto s = c_.preparar("SELECT Monto FROM AperturasCaja WHERE Fecha = ?");
+std::optional<Centavos> Repositorio::apertura(const Fecha& f, int caja) {
+    auto s = c_.preparar(std::string("SELECT Monto FROM ") + tablaAperturas(caja) + " WHERE Fecha = ?");
     s.pFecha(f).ejecutar();
     if (!s.siguiente()) return std::nullopt;
     return s.dinero(1);
 }
 
-ResumenCaja Repositorio::resumenCaja(const Fecha& f) {
+ResumenCaja Repositorio::resumenCaja(const Fecha& f, int caja) {
     ResumenCaja r;
     r.fecha = f;
-    r.saldoAnterior = saldoInicial(f);
-    r.apertura = apertura(f);
+    r.caja = caja;
+    r.saldoAnterior = saldoInicial(f, caja);
+    r.apertura = apertura(f, caja);
     // Si la cajera registró la apertura, el día empieza con ese dinero.
     r.saldoInicial = r.apertura ? *r.apertura : r.saldoAnterior;
     {
-        auto s = c_.preparar("SELECT Categoria, Tipo, SUM(Monto) FROM MovimientosCaja WHERE Fecha = ? GROUP BY Categoria, Tipo");
-        s.pFecha(f).ejecutar();
+        auto s = c_.preparar(
+            "SELECT Categoria, Tipo, SUM(Monto) FROM MovimientosCaja WHERE Caja = ? AND Fecha = ? GROUP BY Categoria, Tipo");
+        s.pEntero(caja).pFecha(f).ejecutar();
         while (s.siguiente()) {
             const long cat = s.entero(1);
             const int i = (cat == CATEGORIA_UVA || cat == CATEGORIA_PERGAMINO) ? static_cast<int>(cat) : 0;
@@ -1459,40 +1520,45 @@ ResumenCaja Repositorio::resumenCaja(const Fecha& f) {
             else r.egresosCuenta[i] += s.dinero(3);
         }
     }
-    const auto sumas = sumarMovimientos("Fecha = ?", {f});
+    const auto sumas = sumarMovimientos(caja, "Fecha = ?", {f});
     r.ingresos = sumas.first;
     r.egresos = sumas.second;
     r.esperado = r.saldoInicial + r.ingresos - r.egresos;
-    r.cierre = cierre(f);
-    r.bloqueada = cajaBloqueada(f);
-    r.cierreAnterior = ultimoCierre(f);
+    r.cierre = cierre(f, caja);
+    r.bloqueada = cajaBloqueada(f, caja);
+    r.cierreAnterior = ultimoCierre(f, caja);
     return r;
 }
 
-std::optional<CierreCaja> Repositorio::cierre(const Fecha& f) {
-    auto s = c_.preparar(std::string(SELECT_CIERRE) + " WHERE Fecha = ?");
+std::optional<CierreCaja> Repositorio::cierre(const Fecha& f, int caja) {
+    auto s = c_.preparar(selectCierre(caja) + " WHERE Fecha = ?");
     s.pFecha(f).ejecutar();
     if (!s.siguiente()) return std::nullopt;
-    return leerCierre(s);
+    auto c = leerCierre(s);
+    c.caja = caja;
+    return c;
 }
 
-std::vector<CierreCaja> Repositorio::cierres(const Fecha& desde, const Fecha& hasta) {
-    auto s = c_.preparar(std::string(SELECT_CIERRE) + " WHERE Fecha >= ? AND Fecha <= ? ORDER BY Fecha");
+std::vector<CierreCaja> Repositorio::cierres(const Fecha& desde, const Fecha& hasta, int caja) {
+    auto s = c_.preparar(selectCierre(caja) + " WHERE Fecha >= ? AND Fecha <= ? ORDER BY Fecha");
     s.pFecha(desde).pFecha(hasta).ejecutar();
     std::vector<CierreCaja> r;
-    while (s.siguiente()) r.push_back(leerCierre(s));
+    while (s.siguiente()) {
+        r.push_back(leerCierre(s));
+        r.back().caja = caja;
+    }
     return r;
 }
 
-void Repositorio::cerrarCaja(const Fecha& f, Centavos efectivoContado, const std::string& notas) {
+void Repositorio::cerrarCaja(const Fecha& f, Centavos efectivoContado, const std::string& notas, int caja) {
     if (!f.valida()) throw ErrorNegocio("La fecha no es válida.");
     if (f > Fecha::hoy()) throw ErrorNegocio("No se puede cerrar la caja de una fecha futura.");
     if (efectivoContado < 0) throw ErrorNegocio("El dinero contado no puede ser negativo.");
-    exigirCajaAbierta(f, "cerrar la caja");
-    const ResumenCaja r = resumenCaja(f);
-    c_.preparar(
-          "INSERT INTO CierresCaja (Fecha, Hora, SaldoInicial, Ingresos, Egresos, SaldoEsperado, EfectivoContado, "
-          "Diferencia, Notas, Usuario) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    exigirCajaAbierta(caja, f, "cerrar la caja");
+    const ResumenCaja r = resumenCaja(f, caja);
+    c_.preparar(std::string("INSERT INTO ") + tablaCierres(caja) +
+                " (Fecha, Hora, SaldoInicial, Ingresos, Egresos, SaldoEsperado, EfectivoContado, "
+                "Diferencia, Notas, Usuario, Combinado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)")
         .pFecha(f)
         .pTexto(horaActual())
         .pDinero(r.saldoInicial)
@@ -1504,64 +1570,128 @@ void Repositorio::cerrarCaja(const Fecha& f, Centavos efectivoContado, const std
         .pTexto(limitarTexto(notas))
         .pTexto(usuario_)
         .ejecutar();
-    anotar("Caja", "Cerró la caja del " + f.texto(),
+    anotar("Caja", std::string("Cerró la c") + (nombreCaja(caja) + 1) + " del " + f.texto(),
            "Contado " + formatoLempiras(efectivoContado) + ", esperado " + formatoLempiras(r.esperado) +
                (efectivoContado == r.esperado ? "" : ", diferencia " + formatoLempiras(efectivoContado - r.esperado)) +
                (recortar(notas).empty() ? "" : ". " + recortar(notas)));
 }
 
-void Repositorio::reabrirCaja(const Fecha& f) {
-    if (!cierre(f)) throw ErrorNegocio("La caja del " + f.texto() + " no está cerrada.");
-    const auto ultimo = ultimoCierre(std::nullopt);
+void Repositorio::reabrirCaja(const Fecha& f, int caja) {
+    const auto c = cierre(f, caja);
+    if (!c) throw ErrorNegocio(std::string("La ") + nombreCaja(caja) + " del " + f.texto() + " no está cerrada.");
+    if (c->combinado)
+        throw ErrorNegocio("Ese cierre es de antes de separar las cajas (se contaron las dos juntas). Ya no se puede reabrir.");
+    const auto ultimo = ultimoCierre(std::nullopt, caja);
     if (ultimo && *ultimo != f)
-        throw ErrorNegocio("Solo se puede reabrir el último cierre de caja (" + ultimo->texto() + ").");
-    c_.preparar("DELETE FROM CierresCaja WHERE Fecha = ?").pFecha(f).ejecutar();
-    anotar("Caja", "Reabrió la caja del " + f.texto());
+        throw ErrorNegocio("Solo se puede reabrir el último cierre de esta caja (" + ultimo->texto() + ").");
+    c_.preparar(std::string("DELETE FROM ") + tablaCierres(caja) + " WHERE Fecha = ?").pFecha(f).ejecutar();
+    anotar("Caja", std::string("Reabrió la c") + (nombreCaja(caja) + 1) + " del " + f.texto());
 }
 
 long Repositorio::registrarMovimientoManual(const Fecha& f, TipoMovimiento tipo, Centavos monto,
-                                            const std::string& concepto) {
+                                            const std::string& concepto, int caja) {
     if (!f.valida()) throw ErrorNegocio("La fecha no es válida.");
     if (monto <= 0) throw ErrorNegocio("El monto debe ser mayor que cero.");
     if (f > Fecha::hoy()) throw ErrorNegocio("El movimiento no puede tener fecha futura.");
     if (recortar(concepto).empty()) throw ErrorNegocio("Escriba el concepto del movimiento.");
-    exigirCajaAbierta(f, "registrar el movimiento");
-    const long id = insertarMovimiento(0, f, tipo, "MANUAL", recortar(concepto), "", monto);
-    anotar("Caja", std::string(tipo == TipoMovimiento::Ingreso ? "Metió " : "Sacó ") + formatoLempiras(monto) + " de la caja",
+    exigirCajaAbierta(caja, f, "registrar el movimiento");
+    if (tipo == TipoMovimiento::Egreso) exigirSaldo(caja, f, monto, "sacar ese dinero");
+    const long id = insertarMovimiento(caja, 0, f, tipo, "MANUAL", recortar(concepto), "", monto);
+    anotar("Caja",
+           std::string(tipo == TipoMovimiento::Ingreso ? "Metió " : "Sacó ") + formatoLempiras(monto) +
+               (tipo == TipoMovimiento::Ingreso ? " a la " : " de la ") + nombreCaja(caja),
            recortar(concepto));
     return id;
 }
 
 void Repositorio::eliminarMovimientoManual(long id) {
-    auto s = c_.preparar("SELECT Fecha, Origen, Concepto, Monto FROM MovimientosCaja WHERE Id = ?");
+    auto s = c_.preparar("SELECT Fecha, Origen, Concepto, Monto, Caja FROM MovimientosCaja WHERE Id = ?");
     s.pEntero(id).ejecutar();
     if (!s.siguiente()) throw ErrorNegocio("El movimiento no existe.");
     const Fecha f = s.fecha(1).value_or(Fecha());
     const std::string concepto = s.texto(3);
     const Centavos monto = s.dinero(4);
+    const int caja = static_cast<int>(s.entero(5));
     if (s.texto(2) != "MANUAL")
         throw ErrorNegocio(
-            "Solo se pueden eliminar movimientos manuales. Los demás se corrigen anulando el comprobante, la venta, "
-            "el abono o la deuda que los generó.");
-    exigirCajaAbierta(f, "eliminar el movimiento");
+            "Solo se pueden eliminar movimientos manuales. Los demás se corrigen anulando el comprobante, el abono, "
+            "la deuda, el traspaso o el pago que los generó.");
+    exigirCajaAbierta(caja, f, "eliminar el movimiento");
     c_.preparar("DELETE FROM MovimientosCaja WHERE Id = ?").pEntero(id).ejecutar();
-    anotar("Caja", "Borró un movimiento de caja de " + formatoLempiras(monto), concepto + " (" + f.texto() + ")");
+    anotar("Caja", std::string("Borró un movimiento de la ") + nombreCaja(caja) + " de " + formatoLempiras(monto),
+           concepto + " (" + f.texto() + ")");
+}
+
+long Repositorio::traspasarEntreCajas(int origen, const Fecha& f, Centavos monto, const std::string& concepto) {
+    const int destino = otraCaja(origen);
+    if (!f.valida()) throw ErrorNegocio("La fecha no es válida.");
+    if (f > Fecha::hoy()) throw ErrorNegocio("El traspaso no puede tener fecha futura.");
+    if (monto <= 0) throw ErrorNegocio("El monto del traspaso debe ser mayor que cero.");
+    exigirCajaAbierta(origen, f, "hacer el traspaso");
+    exigirCajaAbierta(destino, f, "hacer el traspaso");
+    exigirSaldo(origen, f, monto, "el traspaso");
+    db::Transaccion tx(c_);
+    const long numero = configEntero("SiguienteTraspaso", 1);
+    setConfig("SiguienteTraspaso", std::to_string(numero + 1));
+    const std::string ref = "Traspaso #" + std::to_string(numero);
+    const std::string nota = recortar(concepto).empty() ? std::string() : ": " + recortar(concepto);
+    const long id = insertarMovimiento(origen, 0, f, TipoMovimiento::Egreso, "TRASPASO",
+                                       std::string("Traspaso a la ") + nombreCaja(destino) + nota, ref, monto);
+    insertarMovimiento(destino, 0, f, TipoMovimiento::Ingreso, "TRASPASO",
+                       std::string("Traspaso desde la ") + nombreCaja(origen) + nota, ref, monto);
+    anotar("Caja", "Traspasó " + formatoLempiras(monto) + " de la " + nombreCaja(origen) + " a la " + nombreCaja(destino),
+           ref + nota);
+    tx.confirmar();
+    return id;
+}
+
+void Repositorio::anularTraspaso(long movimientoId, const Fecha& hoy) {
+    auto s = c_.preparar("SELECT Origen, Referencia, Monto, Caja, Tipo FROM MovimientosCaja WHERE Id = ?");
+    s.pEntero(movimientoId).ejecutar();
+    if (!s.siguiente() || s.texto(1) != "TRASPASO") throw ErrorNegocio("Ese movimiento no es un traspaso entre cajas.");
+    const std::string ref = s.texto(2);
+    const Centavos monto = s.dinero(3);
+    const int caja = static_cast<int>(s.entero(4));
+    // La caja que había entregado el dinero es la del egreso.
+    const int origen = s.entero(5) == static_cast<long>(TipoMovimiento::Egreso) ? caja : otraCaja(caja);
+    const int destino = otraCaja(origen);
+    {
+        auto a = c_.preparar("SELECT COUNT(*) FROM MovimientosCaja WHERE Origen = 'ANULACION' AND Referencia = ?");
+        a.pTexto(ref).ejecutar();
+        if (a.siguiente() && a.entero(1) > 0) throw ErrorNegocio("El " + ref + " ya está anulado.");
+    }
+    exigirCajaAbierta(origen, hoy, "anular el traspaso");
+    exigirCajaAbierta(destino, hoy, "anular el traspaso");
+    exigirSaldo(destino, hoy, monto, "devolver el traspaso");
+    db::Transaccion tx(c_);
+    insertarMovimiento(destino, 0, hoy, TipoMovimiento::Egreso, "ANULACION", "Anulación del " + ref + " (se devuelve)", ref, monto);
+    insertarMovimiento(origen, 0, hoy, TipoMovimiento::Ingreso, "ANULACION", "Anulación del " + ref + " (regresa)", ref, monto);
+    anotar("Caja", "Anuló el " + ref, formatoLempiras(monto) + " regresaron a la " + nombreCaja(origen));
+    tx.confirmar();
 }
 
 void Repositorio::vaciarParaPractica() {
     db::Transaccion tx(c_);
     for (const char* t : {"LiquidacionesDeposito", "Abonos", "Deudas", "FacturaDetalle", "Facturas", "Ventas", "Depositos",
-                          "MovimientosCaja", "AperturasCaja", "CierresCaja", "PreciosDia", "Clientes", "Bitacora"})
+                          "MovimientosCaja", "AperturasCaja", "CierresCaja", "AperturasOperaciones", "CierresOperaciones",
+                          "AnticiposTrabajadores", "PagosTrabajadores", "Trabajadores", "PreciosDia", "Clientes", "Bitacora"})
         c_.ejecutar(std::string("DELETE FROM ") + t);
     tx.confirmar();
 }
 
-std::optional<Fecha> Repositorio::diaSinCerrar(const Fecha& hoy) {
-    const auto ultimo = ultimoCierre(std::nullopt);
-    std::string sql = "SELECT MIN(Fecha) FROM MovimientosCaja WHERE Fecha < ?";
+std::optional<Fecha> Repositorio::diaSinCerrar(const Fecha& hoy, int caja) {
+    auto ultimo = ultimoCierre(std::nullopt, caja);
+    if (caja == CAJA_OPERACIONES) {
+        // Lo cerrado con las dos cajas juntas también cuenta como cerrado.
+        auto s = c_.preparar("SELECT MAX(Fecha) FROM CierresCaja WHERE Combinado = 1");
+        s.ejecutar();
+        if (s.siguiente())
+            if (const auto comb = s.fecha(1); comb && (!ultimo || *comb > *ultimo)) ultimo = comb;
+    }
+    std::string sql = "SELECT MIN(Fecha) FROM MovimientosCaja WHERE Caja = ? AND Fecha < ?";
     if (ultimo) sql += " AND Fecha > ?";
     auto s = c_.preparar(sql);
-    s.pFecha(hoy);
+    s.pEntero(caja).pFecha(hoy);
     if (ultimo) s.pFecha(*ultimo);
     s.ejecutar();
     if (!s.siguiente()) return std::nullopt;
@@ -1587,7 +1717,8 @@ Recordatorio Repositorio::recordatorio(const Fecha& hoy) {
     }
     r.totales = resumenDeudas();
     r.faltaPrecioHoy = preciosDelDia(hoy).vacio();
-    r.diaSinCerrar = diaSinCerrar(hoy);
+    r.diaSinCerrar = diaSinCerrar(hoy, CAJA_CAFE);
+    r.diaSinCerrarOperaciones = diaSinCerrar(hoy, CAJA_OPERACIONES);
     return r;
 }
 

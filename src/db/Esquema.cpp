@@ -3,6 +3,8 @@
 #include <utility>
 #include <vector>
 
+#include "core/Fecha.h"
+
 #ifdef _WIN32
 #include <odbcinst.h>
 #endif
@@ -122,6 +124,39 @@ const std::vector<Tabla>& tablas() {
          "CREATE TABLE Bitacora (Id %PK%, Fecha DATETIME NOT NULL, Hora TEXT(8) NOT NULL, Usuario TEXT(50), "
          "Equipo TEXT(60), Tipo TEXT(30) NOT NULL, Accion TEXT(255) NOT NULL, Detalle TEXT(255))",
          {"CREATE INDEX IX_Bitacora_Fecha ON Bitacora (Fecha)"}},
+        // Versión 9: caja de operaciones y administración (apertura y cierre propios).
+        {"AperturasOperaciones",
+         "CREATE TABLE AperturasOperaciones (Fecha DATETIME NOT NULL PRIMARY KEY, Hora TEXT(8), Monto CURRENCY NOT NULL, "
+         "SaldoAnterior CURRENCY NOT NULL, Usuario TEXT(50))",
+         {}},
+        {"CierresOperaciones",
+         "CREATE TABLE CierresOperaciones (Fecha DATETIME NOT NULL PRIMARY KEY, Hora TEXT(8), "
+         "SaldoInicial CURRENCY NOT NULL, Ingresos CURRENCY NOT NULL, Egresos CURRENCY NOT NULL, "
+         "SaldoEsperado CURRENCY NOT NULL, EfectivoContado CURRENCY NOT NULL, "
+         "Diferencia CURRENCY NOT NULL, Notas TEXT(255), Usuario TEXT(50), Combinado LONG)",
+         {}},
+        // Versión 9: trabajadores, sus pagos (por día o por hora) y anticipos de salario.
+        {"Trabajadores",
+         "CREATE TABLE Trabajadores (Id %PK%, Nombre TEXT(150) NOT NULL, Identidad TEXT(30), Telefono TEXT(30), "
+         "Cargo TEXT(60), TarifaDia CURRENCY NOT NULL, TarifaHora CURRENCY NOT NULL, Activo LONG NOT NULL, "
+         "FechaRegistro DATETIME, Usuario TEXT(50))",
+         {"CREATE INDEX IX_Trabajadores_Nombre ON Trabajadores (Nombre)"}},
+        {"PagosTrabajadores",
+         "CREATE TABLE PagosTrabajadores (Id %PK%, Numero LONG NOT NULL, TrabajadorId LONG NOT NULL, "
+         "Fecha DATETIME NOT NULL, HoraRegistro TEXT(8), Modalidad LONG NOT NULL, Desde DATETIME, Hasta DATETIME, "
+         "Cantidad DOUBLE NOT NULL, Tarifa CURRENCY NOT NULL, Bruto CURRENCY NOT NULL, Anticipos CURRENCY NOT NULL, "
+         "Neto CURRENCY NOT NULL, Observaciones TEXT(255), Anulado LONG NOT NULL, FechaAnulacion DATETIME, "
+         "MotivoAnulacion TEXT(255), Usuario TEXT(50), CONSTRAINT UQ_PagosTrabajadores_Numero UNIQUE (Numero), "
+         "CONSTRAINT FK_PagosTrabajadores_Trabajador FOREIGN KEY (TrabajadorId) REFERENCES Trabajadores (Id))",
+         {"CREATE INDEX IX_PagosTrabajadores_Trabajador ON PagosTrabajadores (TrabajadorId)",
+          "CREATE INDEX IX_PagosTrabajadores_Fecha ON PagosTrabajadores (Fecha)"}},
+        {"AnticiposTrabajadores",
+         "CREATE TABLE AnticiposTrabajadores (Id %PK%, Numero LONG NOT NULL, TrabajadorId LONG NOT NULL, "
+         "Fecha DATETIME NOT NULL, HoraRegistro TEXT(8), Monto CURRENCY NOT NULL, Observaciones TEXT(255), "
+         "PagoId LONG, Anulado LONG NOT NULL, FechaAnulacion DATETIME, MotivoAnulacion TEXT(255), Usuario TEXT(50), "
+         "CONSTRAINT UQ_AnticiposTrabajadores_Numero UNIQUE (Numero), "
+         "CONSTRAINT FK_AnticiposTrabajadores_Trabajador FOREIGN KEY (TrabajadorId) REFERENCES Trabajadores (Id))",
+         {"CREATE INDEX IX_AnticiposTrabajadores_Trabajador ON AnticiposTrabajadores (TrabajadorId)"}},
     };
     return t;
 }
@@ -199,6 +234,31 @@ void crearEsquema(Conexion& c, Dialecto d) {
         c.ejecutar("UPDATE Facturas SET SinCaja = 0");
     }
 
+    // Versión 9: dos cajas independientes (1 = compra de café, 2 = operaciones y administración).
+    // Lo ya registrado se reparte: los préstamos y adelantos escritos a mano (y sus abonos y anulaciones)
+    // pasan a la caja de operaciones; lo demás queda en la caja de compra de café. Los cierres de antes
+    // contaban el dinero de las dos juntas: quedan marcados como "combinados".
+    if (!c.existeColumna("MovimientosCaja", "Caja")) {
+        c.ejecutar("ALTER TABLE MovimientosCaja ADD COLUMN Caja LONG");
+        c.ejecutar("UPDATE MovimientosCaja SET Caja = 1");
+        c.ejecutar("UPDATE MovimientosCaja SET Caja = 2 WHERE Origen = 'PRESTAMO'");
+        std::vector<long> manuales;
+        {
+            auto s = c.preparar("SELECT Id FROM Deudas WHERE FacturaId IS NULL AND VentaId IS NULL");
+            s.ejecutar();
+            while (s.siguiente()) manuales.push_back(s.entero(1));
+        }
+        for (long id : manuales)
+            c.preparar("UPDATE MovimientosCaja SET Caja = 2 WHERE Origen IN ('ABONO', 'ANULACION') AND Referencia = ?")
+                .pTexto("Deuda #" + std::to_string(id))
+                .ejecutar();
+        insertarConfigSiFalta(c, "FechaSeparacionCajas", Fecha::hoy().iso());
+    }
+    if (!c.existeColumna("CierresCaja", "Combinado")) {
+        c.ejecutar("ALTER TABLE CierresCaja ADD COLUMN Combinado LONG");
+        c.ejecutar("UPDATE CierresCaja SET Combinado = 1");
+    }
+
     // Tipos de café fijos.
     const std::pair<int, const char*> tipos[] = {{1, "Uva"}, {2, "Pergamino húmedo"}, {3, "Pergamino seco"}};
     for (const auto& tp : tipos) {
@@ -238,6 +298,8 @@ void crearEsquema(Conexion& c, Dialecto d) {
     insertarConfigSiFalta(c, "PesoSaco", "1");
     insertarConfigSiFalta(c, "DescuentoHumedo", "52");
     insertarConfigSiFalta(c, "DescuentoSeco", "45");
+    insertarConfigSiFalta(c, "SaldoAperturaOperaciones", "0.00");
+    insertarConfigSiFalta(c, "SiguienteTraspaso", "1");
 }
 
 std::string cadenaConexionAccess(const std::string& rutaArchivo) {

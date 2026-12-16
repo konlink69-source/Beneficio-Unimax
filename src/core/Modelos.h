@@ -245,6 +245,9 @@ struct Deuda {
     int categoria = CATEGORIA_PERGAMINO;  // cuenta: uva o pergamino
 
     bool pendiente() const { return !anulada && saldo > 0; }
+    // Caja que mueve: la del saldo de un comprobante o de una venta (de antes) es la de compra de café;
+    // la de un préstamo, adelanto u otra deuda escrita a mano es la de operaciones.
+    int caja() const;
 };
 
 // Estado legible: "Vencida hace 3 días", "Vence hoy", "Pagada", ...
@@ -270,6 +273,16 @@ struct ResumenDeudas {
 };
 
 // ---------------------------------------------------------------- Caja
+// Dos cajas independientes, cada una con su saldo, apertura, cierre e historial:
+//  1. Compra de café: pagos de comprobantes de compra y el dinero que se mete para comprar café.
+//  2. Operaciones y administración: préstamos y adelantos a clientes, sus abonos y los pagos a trabajadores.
+// Solo un traspaso (autorizado) pasa dinero de una a otra.
+enum CajaDinero { CAJA_CAFE = 1, CAJA_OPERACIONES = 2 };
+constexpr int NUM_CAJAS = 2;
+const char* nombreCaja(int caja);       // "Caja de compra de café", "Caja de operaciones y administración"
+const char* nombreCortoCaja(int caja);  // "Compra de café", "Operaciones"
+inline int otraCaja(int caja) { return caja == CAJA_CAFE ? CAJA_OPERACIONES : CAJA_CAFE; }
+
 enum class TipoMovimiento { Ingreso = 1, Egreso = 2 };
 
 struct MovimientoCaja {
@@ -283,6 +296,7 @@ struct MovimientoCaja {
     Centavos monto = 0;
     std::string usuario;  // quién lo registró
     int categoria = 0;    // 0 = general, 1 = uva, 2 = pergamino
+    int caja = CAJA_CAFE;
 };
 // "Uva", "Pergamino" o "General" (movimientos de caja sin cuenta).
 const char* nombreCuenta(int categoria);
@@ -298,10 +312,14 @@ struct CierreCaja {
     Centavos efectivoContado = 0;
     Centavos diferencia = 0;
     std::string notas;
+    int caja = CAJA_CAFE;
+    // Cierre de antes de separar las cajas: el dinero contado era de las dos juntas.
+    bool combinado = false;
 };
 
 struct ResumenCaja {
     Fecha fecha;
+    int caja = CAJA_CAFE;
     // Apertura escrita por la cajera (si la registró) y lo que quedó del día anterior, para compararlos.
     std::optional<Centavos> apertura;
     Centavos saldoAnterior = 0;
@@ -327,10 +345,13 @@ struct Recordatorio {
     int pendientesSinFecha = 0;
     ResumenDeudas totales;
     bool faltaPrecioHoy = false;
-    std::optional<Fecha> diaSinCerrar;
+    std::optional<Fecha> diaSinCerrar;             // caja de compra de café
+    std::optional<Fecha> diaSinCerrarOperaciones;  // caja de operaciones
 
     bool hayDeudasUrgentes() const { return !vencidas.empty() || !venceHoy.empty() || !proximas.empty(); }
-    bool hayAlgo() const { return hayDeudasUrgentes() || faltaPrecioHoy || diaSinCerrar.has_value(); }
+    bool hayAlgo() const {
+        return hayDeudasUrgentes() || faltaPrecioHoy || diaSinCerrar.has_value() || diaSinCerrarOperaciones.has_value();
+    }
     std::string resumenCorto() const;
 };
 

@@ -658,8 +658,21 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     prestamo.concepto = "Préstamo para abono";
     CHECK_ERROR_NEGOCIO(repo.registrarDeuda(prestamo, true));  // vence antes de la fecha
     prestamo.fecha = anteayer;
-    repo.registrarDeuda(prestamo, true);
+    // El préstamo sale de la caja de operaciones, que está vacía: hace falta la autorización del administrador.
+    {
+        bool sinSaldo = false;
+        try {
+            repo.registrarDeuda(prestamo, true);
+        } catch (const SaldoInsuficiente&) {
+            sinSaldo = true;
+        }
+        CHECK(sinSaldo);
+        Repositorio::PermitirNegativo autorizado(repo);
+        repo.registrarDeuda(prestamo, true);
+    }
     CHECK(prestamo.id > 0);
+    CHECK_EQ(repo.saldoInicial(hoy, CAJA_OPERACIONES), -200000LL);  // queda en negativo (autorizado)
+    CHECK_EQ(repo.saldoInicial(hoy, CAJA_CAFE), 100000LL);           // la caja de café no se toca
 
     // Abonos al préstamo
     CHECK_ERROR_NEGOCIO(repo.registrarAbono(prestamo.id, hoy, 300000, ""));  // mayor que el saldo
@@ -682,20 +695,42 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     CHECK_EQ(repo.deudaPorId(deudaFactura)->saldo, 334600LL);
     CHECK_EQ(repo.abonos(deudaFactura).size(), static_cast<size_t>(1));
 
-    // --- Venta con cobro parcial
+    // --- Venta: solo registra lo vendido y el dinero que entró. No mueve ninguna caja ni crea deudas.
+    const ResumenCaja cafeAntesVenta = repo.resumenCaja(hoy, CAJA_CAFE);
+    const ResumenCaja operAntesVenta = repo.resumenCaja(hoy, CAJA_OPERACIONES);
     Venta v;
     v.clienteId = exportadora.id;
     v.fecha = hoy;
     v.tipoCafe = CAFE_SECO;
     v.libras = 1000;
     v.precioLibra = 52.0;   // 52,000.00
-    v.recibido = 4000000;   // 40,000.00
+    v.recibido = 4000000;   // se ignora: la venta es todo lo que entró
     repo.registrarVenta(v);
     CHECK_EQ(v.numero, 1L);
     CHECK_EQ(v.total, 5200000LL);
-    CHECK_EQ(v.saldo, 1200000LL);
+    CHECK_EQ(v.recibido, 5200000LL);
+    CHECK_EQ(v.saldo, 0LL);
     CHECK_EQ(repo.ventas(hoy, hoy).size(), static_cast<size_t>(1));
-    CHECK_EQ(repo.resumenDeudas(exportadora.id).porCobrar, 1200000LL);
+    CHECK_EQ(repo.resumenDeudas(exportadora.id).porCobrar, 0LL);
+    CHECK_EQ(repo.resumenCaja(hoy, CAJA_CAFE).esperado, cafeAntesVenta.esperado);
+    CHECK_EQ(repo.resumenCaja(hoy, CAJA_OPERACIONES).esperado, operAntesVenta.esperado);
+    {
+        // Sin comprador: también se puede.
+        Venta sin;
+        sin.fecha = hoy;
+        sin.tipoCafe = CAFE_UVA;
+        sin.libras = 100;
+        sin.precioLibra = 10;
+        repo.registrarVenta(sin);
+        CHECK_EQ(sin.numero, 2L);
+        bool hallada = false;
+        for (const auto& x : repo.ventas(hoy, hoy))
+            if (x.id == sin.id) hallada = x.clienteId == 0 && x.clienteNombre.empty() && x.total == 100000;
+        CHECK(hallada);
+        CHECK_EQ(repo.clientes(true).size(), static_cast<size_t>(3));  // el comprador interno no aparece
+        repo.anularVenta(sin.id, "prueba", hoy);
+        CHECK_EQ(repo.resumenCaja(hoy, CAJA_CAFE).esperado, cafeAntesVenta.esperado);
+    }
     {
         // Inventario: lo comprado menos lo vendido.
         const Inventario inv = repo.inventario(hoy);
@@ -714,9 +749,9 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
         for (const auto& e : li.elementos) CHECK(e.x >= 0 && e.y >= 0 && e.x + e.ancho <= li.ancho + 0.01 && e.y + e.alto <= li.alto + 0.01);
     }
 
-    // --- Caja de hoy
-    // Apertura 1000; préstamo de anteayer -2000 => saldo inicial de hoy = -1000.
-    CHECK_EQ(repo.saldoInicial(hoy), -100000LL);
+    // --- Caja de compra de café de hoy
+    // Apertura 1000; el préstamo de anteayer salió de la caja de operaciones => saldo inicial de hoy = 1000.
+    CHECK_EQ(repo.saldoInicial(hoy), 100000LL);
     {
         // Movimientos por cuenta: el pago de la factura de pergamino y la venta de seco son de pergamino.
         const ResumenCaja porCuenta = repo.resumenCaja(hoy);
@@ -729,46 +764,64 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
             if (m.origen == "COMPRA") hayCuenta = m.categoria == CATEGORIA_PERGAMINO;
         CHECK(hayCuenta);
     }
-    // Hoy: entradas = abono 500 + anulación abono 1000 + venta 40000 = 41500
+    // Hoy en la caja de café: entradas = anulación del pago a Juan 1000
     //      salidas  = pago factura 5000 + pago a Juan 1000 = 6000
+    // (el abono de María, 500, entró a la caja de operaciones; la venta no mueve caja)
     ResumenCaja rc = repo.resumenCaja(hoy);
-    CHECK_EQ(rc.ingresos, 4150000LL);
+    CHECK_EQ(rc.ingresos, 100000LL);
     CHECK_EQ(rc.egresos, 600000LL);
-    CHECK_EQ(rc.esperado, -100000LL + 4150000LL - 600000LL);
+    CHECK_EQ(rc.esperado, 100000LL + 100000LL - 600000LL);
     CHECK(!rc.bloqueada);
-    CHECK_EQ(repo.movimientos(hoy).size(), static_cast<size_t>(5));
+    CHECK_EQ(repo.movimientos(hoy).size(), static_cast<size_t>(3));
+    {
+        const ResumenCaja ro = repo.resumenCaja(hoy, CAJA_OPERACIONES);
+        CHECK_EQ(ro.saldoInicial, -200000LL);
+        CHECK_EQ(ro.ingresos, 50000LL);
+        CHECK_EQ(ro.egresos, 0LL);
+        CHECK_EQ(repo.movimientos(hoy, CAJA_OPERACIONES).size(), static_cast<size_t>(1));
+        CHECK_EQ(repo.movimientos(hoy, CAJA_OPERACIONES)[0].origen, std::string("ABONO"));
+    }
     CHECK_EQ(repo.movimientos(hoy)[0].usuario, std::string("admin"));
     CHECK_EQ(repo.facturaPorId(f.id)->usuario, std::string("admin"));
 
     // Movimiento manual y su eliminación
     const long manual = repo.registrarMovimientoManual(hoy, TipoMovimiento::Ingreso, 1000000, "Fondo del dueño");
-    CHECK_EQ(repo.resumenCaja(hoy).ingresos, 5150000LL);
+    CHECK_EQ(repo.resumenCaja(hoy).ingresos, 1100000LL);
     repo.eliminarMovimientoManual(manual);
-    CHECK_EQ(repo.resumenCaja(hoy).ingresos, 4150000LL);
+    CHECK_EQ(repo.resumenCaja(hoy).ingresos, 100000LL);
     CHECK_ERROR_NEGOCIO(repo.eliminarMovimientoManual(repo.movimientos(hoy)[0].id));  // no es manual
     CHECK_ERROR_NEGOCIO(repo.registrarMovimientoManual(hoy, TipoMovimiento::Egreso, 0, "x"));
 
-    // Día pendiente de cierre: anteayer tuvo movimiento (préstamo).
-    CHECK(repo.diaSinCerrar(hoy).has_value() && *repo.diaSinCerrar(hoy) == anteayer);
+    // Día pendiente de cierre: anteayer tuvo movimiento (préstamo) en la caja de operaciones.
+    CHECK(!repo.diaSinCerrar(hoy).has_value());
+    CHECK(repo.diaSinCerrar(hoy, CAJA_OPERACIONES).has_value() && *repo.diaSinCerrar(hoy, CAJA_OPERACIONES) == anteayer);
 
     // --- Recordatorio
     Recordatorio rec = repo.recordatorio(hoy);
     CHECK_EQ(rec.vencidas.size(), static_cast<size_t>(1));   // préstamo de María
     CHECK_EQ(rec.proximas.size(), static_cast<size_t>(1));   // saldo de la factura (vence en 2 días)
     CHECK_EQ(rec.venceHoy.size(), static_cast<size_t>(0));
-    CHECK_EQ(rec.pendientesSinFecha, 1);                     // saldo de la venta
+    CHECK_EQ(rec.pendientesSinFecha, 0);                     // la venta ya no deja saldo
     CHECK(!rec.faltaPrecioHoy);
     CHECK(rec.hayAlgo());
-    CHECK_EQ(rec.totales.porCobrar, 150000LL + 1200000LL);
+    CHECK(rec.diaSinCerrarOperaciones.has_value());
+    CHECK_EQ(rec.totales.porCobrar, 150000LL);
 
     // --- Cierres de caja
     CHECK_ERROR_NEGOCIO(repo.cerrarCaja(hoy.sumarDias(1), 0, ""));  // fecha futura
-    repo.cerrarCaja(anteayer, 0, "Sin efectivo");                     // contado 0 (esperado -1000)
+    repo.cerrarCaja(anteayer, 0, "Sin efectivo");                     // contado 0 (esperado 1000)
     auto c1 = repo.cierre(anteayer);
     CHECK(c1.has_value());
-    CHECK_EQ(c1->saldoEsperado, -100000LL);
-    CHECK_EQ(c1->diferencia, 100000LL);
-    CHECK(!repo.diaSinCerrar(hoy).has_value());
+    CHECK_EQ(c1->saldoEsperado, 100000LL);
+    CHECK_EQ(c1->diferencia, -100000LL);
+    CHECK(!c1->combinado);
+    // La caja de operaciones se cierra aparte (contado -2000 no se puede: se cuenta 0).
+    CHECK(repo.diaSinCerrar(hoy, CAJA_OPERACIONES).has_value());
+    repo.cerrarCaja(anteayer, 0, "", CAJA_OPERACIONES);
+    CHECK(!repo.diaSinCerrar(hoy, CAJA_OPERACIONES).has_value());
+    CHECK_EQ(repo.cierre(anteayer, CAJA_OPERACIONES)->saldoEsperado, -200000LL);
+    CHECK_EQ(repo.saldoInicial(hoy, CAJA_OPERACIONES), 0LL);
+    CHECK(repo.cajaBloqueada(anteayer, CAJA_OPERACIONES));
     // Ahora el saldo inicial de hoy parte del efectivo contado anteayer (0).
     CHECK_EQ(repo.saldoInicial(hoy), 0LL);
     CHECK(repo.cajaBloqueada(ayer) == false);
@@ -790,7 +843,8 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     }
     repo.cerrarCaja(hoy, 3500000, "");
     CHECK(repo.resumenCaja(hoy).bloqueada);
-    CHECK_ERROR_NEGOCIO(repo.registrarAbono(prestamo.id, hoy, 100, ""));
+    CHECK_ERROR_NEGOCIO(repo.registrarAbono(deudaFactura, hoy, 100, ""));  // caja de café cerrada
+    CHECK(!repo.cajaBloqueada(hoy, CAJA_OPERACIONES));                     // la de operaciones sigue abierta
     CHECK_ERROR_NEGOCIO(repo.cerrarCaja(hoy, 0, ""));       // ya cerrada
     CHECK_ERROR_NEGOCIO(repo.reabrirCaja(anteayer));        // no es el último cierre
     CHECK_EQ(repo.saldoInicial(hoy.sumarDias(1)), 3500000LL);
@@ -802,7 +856,7 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     repo.anularFactura(f.id, "Error de peso", hoy);
     CHECK(repo.facturaPorId(f.id)->anulada);
     CHECK_EQ(repo.resumenDeudas(juan.id).porPagar, 0LL);
-    CHECK_EQ(repo.resumenCaja(hoy).ingresos, 4150000LL + 500000LL);
+    CHECK_EQ(repo.resumenCaja(hoy).ingresos, 100000LL + 500000LL);
     CHECK_ERROR_NEGOCIO(repo.anularFactura(f.id, "otra vez", hoy));
     CHECK(repo.detalleCompras(hoy, hoy).empty());           // las anuladas no salen en el reporte
     CHECK_EQ(repo.facturas(hoy, hoy).size(), static_cast<size_t>(1));
@@ -818,7 +872,7 @@ static void pruebasRepositorio(db::Conexion& con, db::Dialecto dialecto) {
     repo.anularDeuda(prestamo.id, hoy);
     CHECK(repo.deudaPorId(prestamo.id)->anulada);
     CHECK(repo.deudas(FiltroDeudas{}).empty());
-    CHECK_EQ(repo.deudas(FiltroDeudas{0, false, 0}).size(), static_cast<size_t>(3));
+    CHECK_EQ(repo.deudas(FiltroDeudas{0, false, 0}).size(), static_cast<size_t>(2));  // la venta ya no deja deuda
 
     // --- Eliminar clientes
     Cliente nuevo = repo.obtenerORegistrarCliente("1503-2000-11111", "Cliente sin movimientos", "", CLIENTE_PRODUCTOR);
@@ -1261,18 +1315,16 @@ static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
     caja -= 1364000;
     CHECK(cuadra());
 
-    // Venta a la exportadora: cobra una parte.
+    // Venta a la exportadora: se registra aparte, la caja no cambia.
     Venta v;
     v.clienteId = comp.id;
     v.fecha = hoy;
     v.tipoCafe = CAFE_SECO;
     v.libras = 300;
     v.precioLibra = 70;
-    v.recibido = 1500000;
     repo.registrarVenta(v);
     CHECK_EQ(v.total, 2100000LL);
-    CHECK_EQ(v.saldo, 600000LL);
-    caja += 1500000;
+    CHECK_EQ(v.saldo, 0LL);
     CHECK(cuadra());
 
     // Abonos: el beneficio paga parte de lo que debe y cobra lo que le deben.
@@ -1290,12 +1342,7 @@ static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
     FiltroDeudas fc;
     fc.clienteId = comp.id;
     fc.tipo = 2;
-    const auto porCobrar = repo.deudas(fc);
-    CHECK_EQ(porCobrar.size(), static_cast<size_t>(1));
-    repo.registrarAbono(porCobrar[0].id, hoy, 600000, "pago completo");
-    caja += 600000;
-    CHECK(cuadra());
-    CHECK_EQ(repo.deudas(fc).size(), static_cast<size_t>(0));  // ya no está pendiente
+    CHECK_EQ(repo.deudas(fc).size(), static_cast<size_t>(0));  // la venta no deja deudas
 
     // Bodega: 500 + 400 (depósito vendido) + 100 (anterior) - 300 (venta) = 700 lb de seco propio.
     const Inventario inv = repo.inventario(hoy);
@@ -1387,6 +1434,8 @@ static void pruebasDiaCompleto(db::Conexion& con, db::Dialecto dialecto) {
     dLarga.monto = 10000;
     dLarga.origen = "Préstamo";
     dLarga.concepto = largo;
+    // Los préstamos salen de la caja de operaciones: primero se le pone dinero.
+    repo.registrarMovimientoManual(hoy, TipoMovimiento::Ingreso, 20000, "Fondo de operaciones", CAJA_OPERACIONES);
     repo.registrarDeuda(dLarga, true);
     CHECK_EQ(repo.deudaPorId(dLarga.id)->concepto.size(), static_cast<size_t>(255));
     CHECK_EQ(limitarTexto("  José Peña  ", 4), std::string("José"));

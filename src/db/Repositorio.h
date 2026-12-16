@@ -22,6 +22,13 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+// La salida dejaría la caja en negativo. Se puede hacer igual con autorización del administrador
+// (ver Repositorio::PermitirNegativo).
+class SaldoInsuficiente : public ErrorNegocio {
+public:
+    using ErrorNegocio::ErrorNegocio;
+};
+
 struct FiltroDeudas {
     int tipo = 0;  // 0 = todas, 1 = por pagar, 2 = por cobrar
     bool soloPendientes = true;
@@ -146,40 +153,62 @@ public:
     ResumenDeudas resumenDeudas(long clienteId = 0, int categoria = 0);
     std::map<long, ResumenDeudas> resumenDeudasPorCliente();
 
-    // ------------------------------------------------ Caja
-    bool cajaBloqueada(const Fecha& f);  // hay cierre en esa fecha o posterior
-    Centavos saldoInicial(const Fecha& f);
-    std::vector<MovimientoCaja> movimientos(const Fecha& f);
-    ResumenCaja resumenCaja(const Fecha& f);
+    // ------------------------------------------------ Cajas
+    // Dos cajas independientes (CAJA_CAFE y CAJA_OPERACIONES), cada una con su saldo, apertura, cierre e
+    // historial. Si no se dice cuál, es la caja de compra de café.
+    bool cajaBloqueada(const Fecha& f, int caja = CAJA_CAFE);  // hay cierre en esa fecha o posterior
+    Centavos saldoInicial(const Fecha& f, int caja = CAJA_CAFE);
+    std::vector<MovimientoCaja> movimientos(const Fecha& f, int caja = CAJA_CAFE);
+    std::vector<MovimientoCaja> movimientosEntre(const Fecha& desde, const Fecha& hasta, int caja);
+    ResumenCaja resumenCaja(const Fecha& f, int caja = CAJA_CAFE);
     // Dinero con que abre la caja ese día (lo escribe la cajera; se compara con lo que quedó ayer).
-    void registrarApertura(const Fecha& f, Centavos monto);
-    std::optional<Centavos> apertura(const Fecha& f);
-    std::optional<CierreCaja> cierre(const Fecha& f);
-    std::vector<CierreCaja> cierres(const Fecha& desde, const Fecha& hasta);
-    void cerrarCaja(const Fecha& f, Centavos efectivoContado, const std::string& notas);
-    void reabrirCaja(const Fecha& f);
-    long registrarMovimientoManual(const Fecha& f, TipoMovimiento tipo, Centavos monto, const std::string& concepto);
+    void registrarApertura(const Fecha& f, Centavos monto, int caja = CAJA_CAFE);
+    std::optional<Centavos> apertura(const Fecha& f, int caja = CAJA_CAFE);
+    std::optional<CierreCaja> cierre(const Fecha& f, int caja = CAJA_CAFE);
+    std::vector<CierreCaja> cierres(const Fecha& desde, const Fecha& hasta, int caja = CAJA_CAFE);
+    void cerrarCaja(const Fecha& f, Centavos efectivoContado, const std::string& notas, int caja = CAJA_CAFE);
+    void reabrirCaja(const Fecha& f, int caja = CAJA_CAFE);
+    long registrarMovimientoManual(const Fecha& f, TipoMovimiento tipo, Centavos monto, const std::string& concepto,
+                                   int caja = CAJA_CAFE);
     void eliminarMovimientoManual(long id);
+    // Pasa dinero de una caja a la otra: salida en la de origen y entrada en la otra, con el mismo número.
+    long traspasarEntreCajas(int origen, const Fecha& f, Centavos monto, const std::string& concepto);
+    // Devuelve el dinero de un traspaso (deja las dos anulaciones a la vista).
+    void anularTraspaso(long movimientoId, const Fecha& hoy);
+    // Mientras exista, las salidas pueden dejar una caja en negativo (lo autorizó el administrador).
+    class PermitirNegativo {
+    public:
+        explicit PermitirNegativo(Repositorio& r) : r_(r) { r_.permitirNegativo_ = true; }
+        ~PermitirNegativo() { r_.permitirNegativo_ = false; }
+        PermitirNegativo(const PermitirNegativo&) = delete;
+        PermitirNegativo& operator=(const PermitirNegativo&) = delete;
+
+    private:
+        Repositorio& r_;
+    };
     // Modo práctica: deja la base sin movimientos (sin clientes, facturas, caja, deudas, depósitos,
     // precios ni bitácora). Se conservan los usuarios y la configuración. Solo para la copia de práctica.
     void vaciarParaPractica();
     // Primer día anterior a "hoy" con movimientos y sin cierre.
-    std::optional<Fecha> diaSinCerrar(const Fecha& hoy);
+    std::optional<Fecha> diaSinCerrar(const Fecha& hoy, int caja = CAJA_CAFE);
 
     // ------------------------------------------------ Recordatorio diario
     Recordatorio recordatorio(const Fecha& hoy);
 
 private:
     long ultimoId();
-    std::optional<Fecha> ultimoCierre(const std::optional<Fecha>& antesDe);
-    void exigirCajaAbierta(const Fecha& f, const std::string& accion);
-    long insertarMovimiento(int categoria, const Fecha& f, TipoMovimiento t, const std::string& origen, const std::string& concepto,
-                            const std::string& referencia, Centavos monto);
+    std::optional<Fecha> ultimoCierre(const std::optional<Fecha>& antesDe, int caja);
+    void exigirCajaAbierta(int caja, const Fecha& f, const std::string& accion);
+    // Lanza SaldoInsuficiente si la salida deja la caja en negativo (salvo que se haya autorizado).
+    void exigirSaldo(int caja, const Fecha& f, Centavos salida, const std::string& accion);
+    long insertarMovimiento(int caja, int categoria, const Fecha& f, TipoMovimiento t, const std::string& origen,
+                            const std::string& concepto, const std::string& referencia, Centavos monto);
+    long idSinComprador();
     long insertarDeuda(const Deuda& d);
     void insertarFactura(Factura& f, const Cliente& cliente);
     int abonosActivos(long deudaId);
     std::optional<Deuda> deudaDeComprobante(const char* columna, long id);
-    std::pair<Centavos, Centavos> sumarMovimientos(const std::string& condicion, const std::vector<Fecha>& fechas);
+    std::pair<Centavos, Centavos> sumarMovimientos(int caja, const std::string& condicion, const std::vector<Fecha>& fechas);
 
     int administradoresActivos(long excepto);
 
@@ -188,6 +217,7 @@ private:
     std::string usuario_;
     std::string equipo_;
     uint32_t iteraciones_ = ITERACIONES_HASH;
+    bool permitirNegativo_ = false;
 };
 
 }  // namespace bu
