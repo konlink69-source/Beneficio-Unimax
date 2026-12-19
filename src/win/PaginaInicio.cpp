@@ -206,14 +206,47 @@ private:
     // El pergamino se muestra en quintales (el uva sigue en libras).
     static std::string qq(double libras) { return formatoDecimal(aQuintales(libras), 2) + " qq"; }
 
+    // Pergamino húmedo y seco por separado, lado a lado dentro de la misma tarjeta (en quintales).
     void tarjetaPergamino(HDC dc, const RECT& r) {
             const ResumenDia& h = datos_.deHoy;
-            indicador(dc, r, Z_PERGAMINO, "Café pergamino", "Comprado hoy", qq(h.librasPergamino()),
-                      COLOR_PERGAMINO,
-                      "Húmedo " + qq(h.libras[CAFE_HUMEDO]) + "  ·  Seco " + qq(h.libras[CAFE_SECO]),
-                      {{"Este mes", qq(datos_.delMes.librasPergamino())},
-                       {"Cosecha", qq(datos_.deCosecha.librasPergamino())},
-                       {"Comprobantes hoy", std::to_string(h.comprobantesPergamino)}});
+            marco(dc, r, Z_PERGAMINO);
+            const int pad = px(18);
+            const int yTitulo = tituloTarjeta(dc, r, "Café pergamino", "Comprado hoy");
+            const int medio = (r.left + r.right) / 2;
+            tema::linea(dc, medio, yTitulo + px(10), medio, r.bottom - px(14), tema::BORDE);
+            const struct {
+                const char* nombre;
+                int tipo;
+                COLORREF color;
+                int izq, der;
+            } lados[2] = {{"Húmedo", CAFE_HUMEDO, COLOR_HUMEDO, r.left + pad, medio - px(10)},
+                          {"Seco", CAFE_SECO, COLOR_SECO, medio + px(12), r.right - pad}};
+            // El número grande usa el mismo tamaño en los dos lados.
+            double factor = 2.1;
+            for (const auto& l : lados)
+                while (factor > 1.2 && tema::anchoTexto(dc, f(factor, true), qq(h.libras[l.tipo])) > l.der - l.izq)
+                    factor -= 0.1;
+            const int altoEt = tema::altoTexto(dc, f(0.95, false));
+            const int altoChico = tema::altoTexto(dc, f(0.9, false));
+            for (const auto& l : lados) {
+                int y = yTitulo + px(6);
+                tema::circulo(dc, l.izq + px(5), y + altoEt / 2, px(5), l.color);
+                tema::texto(dc, l.nombre, {l.izq + px(16), y, l.der, y + altoEt}, f(0.95, true), tema::TEXTO);
+                y += altoEt;
+                const int altoG = tema::altoTexto(dc, f(factor, true));
+                tema::texto(dc, qq(h.libras[l.tipo]), {l.izq, y, l.der, y + altoG}, f(factor, true), l.color);
+                y += altoG;
+                // Abajo: mes y cosecha. Los lempiras de hoy van en medio si hay espacio.
+                const int yb = r.bottom - px(14) - 2 * altoChico;
+                if (yb >= y + altoChico)
+                    tema::texto(dc, formatoLempiras(h.monto[l.tipo]), {l.izq, y, l.der, y + altoChico}, f(0.9, false),
+                                tema::TEXTO_SUAVE);
+                if (yb < y) continue;
+                tema::texto(dc, "Mes  " + qq(datos_.delMes.libras[l.tipo]), {l.izq, yb, l.der, yb + altoChico},
+                            f(0.9, false), tema::TEXTO_SUAVE);
+                tema::texto(dc, "Cosecha  " + qq(datos_.deCosecha.libras[l.tipo]),
+                            {l.izq, yb + altoChico, l.der, yb + 2 * altoChico}, f(0.9, false), tema::TEXTO_SUAVE);
+            }
     }
 
     void tarjetaCaja(HDC dc, const RECT& r) {
