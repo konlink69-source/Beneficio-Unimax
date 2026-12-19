@@ -62,6 +62,7 @@ if(WIN32)
         src/win/Util.cpp
         src/win/Excel.cpp
         src/win/Avisos.cpp
+        src/win/Notificacion.cpp
         src/win/Instalacion.cpp
         src/win/Impresion.cpp
         src/win/Http.cpp

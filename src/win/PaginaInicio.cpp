@@ -203,13 +203,16 @@ private:
                        {"Comprobantes hoy", std::to_string(h.comprobantesUva)}});
     }
 
+    // El pergamino se muestra en quintales (el uva sigue en libras).
+    static std::string qq(double libras) { return formatoDecimal(aQuintales(libras), 2) + " qq"; }
+
     void tarjetaPergamino(HDC dc, const RECT& r) {
             const ResumenDia& h = datos_.deHoy;
-            indicador(dc, r, Z_PERGAMINO, "Café pergamino", "Comprado hoy", formatoLibras(h.librasPergamino()),
+            indicador(dc, r, Z_PERGAMINO, "Café pergamino", "Comprado hoy", qq(h.librasPergamino()),
                       COLOR_PERGAMINO,
-                      "Húmedo " + formatoLibras(h.libras[CAFE_HUMEDO]) + "  ·  Seco " + formatoLibras(h.libras[CAFE_SECO]),
-                      {{"Este mes", formatoLibras(datos_.delMes.librasPergamino())},
-                       {"Cosecha", formatoLibras(datos_.deCosecha.librasPergamino())},
+                      "Húmedo " + qq(h.libras[CAFE_HUMEDO]) + "  ·  Seco " + qq(h.libras[CAFE_SECO]),
+                      {{"Este mes", qq(datos_.delMes.librasPergamino())},
+                       {"Cosecha", qq(datos_.deCosecha.librasPergamino())},
                        {"Comprobantes hoy", std::to_string(h.comprobantesPergamino)}});
     }
 

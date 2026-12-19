@@ -47,6 +47,7 @@ constexpr UINT WM_APP_IR_PAGINA = WM_APP + 3;
 constexpr UINT WM_APP_MARCA_AGUA = WM_APP + 4;  // cambió la marca de agua en Configuración
 constexpr UINT WM_APP_NUBE = WM_APP + 5;        // cambió el estado de Google Drive (wp = 1: otro equipo tomó los datos)
 constexpr UINT WM_APP_ACTUALIZACION = WM_APP + 6;  // hay una versión nueva (lp = InfoVersion*)
+constexpr UINT WM_APP_ACTUALIZAR_AHORA = WM_APP + 7;  // clic en "Actualizar ahora" de la notificación flotante
 extern const wchar_t* const CLASE_VENTANA;
 
 class App {

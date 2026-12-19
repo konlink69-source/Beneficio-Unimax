@@ -19,6 +19,7 @@
 
 #include "win/Actualizacion.h"
 #include "win/Avisos.h"
+#include "win/Notificacion.h"
 #include "win/Dialogos.h"
 #include "win/Impresion.h"
 #include "win/Instalacion.h"
@@ -48,11 +49,13 @@ struct Ventana {
     bool compacto = false;                    // menú lateral solo con íconos (pantallas pequeñas)
     HWND ayuda = nullptr;                     // globos con el nombre de cada ícono (menú compacto)
     bool ayudaPendiente = true;               // hay que volver a crear los globos
+    std::unique_ptr<InfoVersion> versionNueva;  // avisada con la notificación flotante
 };
 
 Ventana g;
 
 constexpr UINT_PTR TEMPORIZADOR_NUBE = 1;
+constexpr UINT_PTR TEMPORIZADOR_VERSION = 2;  // vuelve a revisar si hay actualización cada hora
 // Zonas de clic que no son páginas.
 constexpr int ZONA_USUARIO = 100;
 constexpr int ZONA_NUBE = 101;
@@ -701,8 +704,10 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             mostrarPagina(PAG_INICIO);
             actualizarTitulo(h);
             SetTimer(h, TEMPORIZADOR_NUBE, 60 * 1000, nullptr);
+            if (VERSION_PROGRAMA > 0) SetTimer(h, TEMPORIZADOR_VERSION, 60 * 60 * 1000, nullptr);
             return 0;
         case WM_TIMER:
+            if (wp == TEMPORIZADOR_VERSION) buscarActualizacion(h, false);
             if (wp == TEMPORIZADOR_NUBE) {
                 if (!App::instancia().enPractica()) Nube::instancia().cadaMinuto();
                 repintarMarco(h);
@@ -716,6 +721,7 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (compacto != g.compacto) g.compacto = compacto;
             g.ayudaPendiente = true;
             if (g.paginas[0]) ubicarPaginas(h);
+            ubicarNotificacion();
             return 0;
         }
         case WM_ERASEBKGND:
@@ -913,12 +919,31 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (wp) mostrarAviso(h, "No se pudo revisar si hay actualizaciones:\n" + info->notas);
             } else if (info->numero <= VERSION_PROGRAMA) {
                 if (wp) mostrarInfo(h, "Ya tiene la versión más reciente (" + std::to_string(VERSION_PROGRAMA) + ").");
-            } else if (ofrecerActualizacion(h, *info, hayTrabajoSinGuardar())) {
+            } else if (!wp) {
+                // Revisión automática: aviso flotante en la esquina, sin interrumpir el trabajo.
+                // Si ya se avisó de esta misma versión y la cerraron, no se repite hasta abrir de nuevo.
+                if (!g.versionNueva || info->numero > g.versionNueva->numero) {
+                    mostrarNotificacionActualizacion(h, info->numero, info->notas);
+                    g.versionNueva = std::move(info);
+                }
+            } else {
+                cerrarNotificacion();
+                if (ofrecerActualizacion(h, *info, hayTrabajoSinGuardar())) {
+                    g.datosGuardados = true;
+                    DestroyWindow(h);
+                }
+            }
+            return 0;
+        }
+        case WM_APP_ACTUALIZAR_AHORA:
+            if (g.versionNueva && ofrecerActualizacion(h, *g.versionNueva, hayTrabajoSinGuardar())) {
                 g.datosGuardados = true;
                 DestroyWindow(h);
             }
             return 0;
-        }
+        case WM_MOVE:
+            ubicarNotificacion();
+            return 0;
         case WM_APP_RECORDATORIO:
             App::instancia().mostrarRecordatorio(h, true);
             return 0;
@@ -932,6 +957,8 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_DESTROY:
             KillTimer(h, TEMPORIZADOR_NUBE);
+            KillTimer(h, TEMPORIZADOR_VERSION);
+            cerrarNotificacion();
             PostQuitMessage(0);
             return 0;
         default:
