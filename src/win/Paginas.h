@@ -109,5 +109,6 @@ std::unique_ptr<Pagina> crearPaginaReportes();
 std::unique_ptr<Pagina> crearPaginaConfiguracion();
 std::unique_ptr<Pagina> crearPaginaBitacora();
 std::unique_ptr<Pagina> crearPaginaTrabajadores();
+std::unique_ptr<Pagina> crearPaginaResumen();
 
 }  // namespace bu::win

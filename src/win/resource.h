@@ -47,6 +47,7 @@
 #define IDD_PAGO_TRABAJADOR 244
 #define IDD_ANTICIPO 245
 #define IDD_TRASPASO 246
+#define IDD_PAG_RESUMEN 247
 
 // ---------------------------------------------------------------- Menú
 #define IDM_RESPALDAR 40001
@@ -544,6 +545,28 @@
 #define IDC_TR_SALDOS 4704
 #define IDC_TR_MONTO 4705
 #define IDC_TR_CONCEPTO 4706
+
+// Pestaña Resumen diario
+#define IDC_RD_PERIODO 4801
+#define IDC_RD_DESDE 4802
+#define IDC_RD_A 4803
+#define IDC_RD_HASTA 4804
+#define IDC_RD_LISTA 4805
+#define IDC_RD_TODOS 4806
+#define IDC_RD_NINGUNO 4807
+#define IDC_RD_INFORME 4808
+#define IDC_RD_TITULO 4809
+#define IDC_RD_UVA 4810
+#define IDC_RD_UVA_L 4811
+#define IDC_RD_HUM 4812
+#define IDC_RD_HUM_L 4813
+#define IDC_RD_SECO 4814
+#define IDC_RD_SECO_L 4815
+#define IDC_RD_PERG 4816
+#define IDC_RD_PERG_L 4817
+#define IDC_RD_TOTAL 4818
+#define IDC_RD_COMPR 4819
+#define IDC_RD_NOTA 4820
 
 // Control de pestañas de la ventana principal.
 #define IDC_PESTANAS 3000

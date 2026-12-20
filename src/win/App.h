@@ -38,6 +38,7 @@ enum IndicePagina {
     PAG_INICIO,  // panel con el resumen del día (se muestra al abrir)
     PAG_BITACORA,  // historial de quién hizo qué (enlace pequeño abajo del menú)
     PAG_TRABAJADORES,
+    PAG_RESUMEN,  // resumen diario: un día por carpeta, se pueden sumar varios
     NUM_PAGINAS
 };
 

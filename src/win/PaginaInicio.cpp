@@ -198,12 +198,17 @@ private:
             const ResumenDia& h = datos_.deHoy;
             indicador(dc, r, Z_UVA, "Café uva", "Comprado hoy", formatoLibras(h.libras[CAFE_UVA]), COLOR_UVA,
                       formatoDecimal(aQuintales(h.libras[CAFE_UVA]), 2) + " qq  ·  " + formatoLempiras(h.monto[CAFE_UVA]),
-                      {{"Este mes", formatoLibras(datos_.delMes.libras[CAFE_UVA])},
-                       {"Cosecha", formatoLibras(datos_.deCosecha.libras[CAFE_UVA])},
-                       {"Comprobantes hoy", std::to_string(h.comprobantesUva)}});
+                      // Solo lo del día: cada día empieza en cero (el mes y la cosecha están en Resumen diario).
+                      {{"Comprobantes hoy", std::to_string(h.comprobantesUva)},
+                       {"Promedio por lb", promedio(h.monto[CAFE_UVA], h.libras[CAFE_UVA])}});
     }
 
     // El pergamino se muestra en quintales (el uva sigue en libras).
+    // Precio promedio pagado (monto / cantidad); "-" si no hubo compras.
+    static std::string promedio(Centavos monto, double cantidad) {
+        if (cantidad <= 0) return "-";
+        return formatoLempiras(static_cast<Centavos>(std::llround(static_cast<double>(monto) / cantidad)));
+    }
     static std::string qq(double libras) { return formatoDecimal(aQuintales(libras), 2) + " qq"; }
 
     // Pergamino húmedo y seco por separado, lado a lado dentro de la misma tarjeta (en quintales).
@@ -236,15 +241,12 @@ private:
                 const int altoG = tema::altoTexto(dc, f(factor, true));
                 tema::texto(dc, qq(h.libras[l.tipo]), {l.izq, y, l.der, y + altoG}, f(factor, true), l.color);
                 y += altoG;
-                // Abajo: mes y cosecha. Los lempiras de hoy van en medio si hay espacio.
+                // Abajo: lo pagado hoy y el promedio por quintal (solo lo del día).
                 const int yb = r.bottom - px(14) - 2 * altoChico;
-                if (yb >= y + altoChico)
-                    tema::texto(dc, formatoLempiras(h.monto[l.tipo]), {l.izq, y, l.der, y + altoChico}, f(0.9, false),
-                                tema::TEXTO_SUAVE);
                 if (yb < y) continue;
-                tema::texto(dc, "Mes  " + qq(datos_.delMes.libras[l.tipo]), {l.izq, yb, l.der, yb + altoChico},
-                            f(0.9, false), tema::TEXTO_SUAVE);
-                tema::texto(dc, "Cosecha  " + qq(datos_.deCosecha.libras[l.tipo]),
+                tema::texto(dc, formatoLempiras(h.monto[l.tipo]), {l.izq, yb, l.der, yb + altoChico}, f(0.9, false),
+                            tema::TEXTO);
+                tema::texto(dc, "Prom. " + promedio(h.monto[l.tipo], aQuintales(h.libras[l.tipo])) + " / qq",
                             {l.izq, yb + altoChico, l.der, yb + 2 * altoChico}, f(0.9, false), tema::TEXTO_SUAVE);
             }
     }
