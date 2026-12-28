@@ -22,7 +22,14 @@
 #include "core/Identificacion.h"
 #include "core/NumeroLetras.h"
 #include "core/Texto.h"
+#include "db/ApiMovil.h"
 #include "db/Repositorio.h"
+#include "core/ServidorWeb.h"
+
+#include <fstream>
+#include <mutex>
+#include <sstream>
+#include <thread>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -1808,6 +1815,310 @@ static void pruebasMigracionCajas(db::Conexion& con, db::Dialecto dialecto) {
     CHECK_EQ(repo.movimientos(ant, CAJA_OPERACIONES).size(), static_cast<size_t>(2));
 }
 
+
+// ====================================================================== Teléfonos (servidor web y API)
+static PeticionWeb peticion(const std::string& metodo, const std::string& ruta, const std::string& cuerpo = "",
+                            const std::string& ficha = "") {
+    PeticionWeb p;
+    p.metodo = metodo;
+    const size_t q = ruta.find('?');
+    p.ruta = ruta.substr(0, q);
+    if (q != std::string::npos) {
+        const std::string c = ruta.substr(q + 1);
+        const size_t ig = c.find('=');
+        p.consulta[c.substr(0, ig)] = decodificarUrl(c.substr(ig + 1));
+    }
+    p.cuerpo = cuerpo;
+    p.ip = "192.168.1.50";
+    if (!ficha.empty()) p.encabezados["x-ficha"] = ficha;
+    return p;
+}
+
+static void pruebasServidorWeb() {
+    PeticionWeb p;
+    const std::string pet = "POST /api/calcular?q=Juan%20P%C3%A9rez&x=1+2 HTTP/1.1\r\nHost: a\r\nContent-Length: 7\r\nX-Ficha: abc\r\n\r\n{\"a\":1}";
+    CHECK(parsearPeticion(pet.substr(0, 30), p) == ResultadoParseo::Incompleta);
+    CHECK(parsearPeticion(pet.substr(0, pet.size() - 2), p) == ResultadoParseo::Incompleta);
+    CHECK(parsearPeticion(pet, p) == ResultadoParseo::Completa);
+    CHECK_EQ(p.metodo, std::string("POST"));
+    CHECK_EQ(p.ruta, std::string("/api/calcular"));
+    CHECK_EQ(p.consulta["q"], std::string("Juan Pérez"));
+    CHECK_EQ(p.consulta["x"], std::string("1 2"));
+    CHECK_EQ(p.encabezado("X-FICHA"), std::string("abc"));
+    CHECK_EQ(p.cuerpo, std::string("{\"a\":1}"));
+    CHECK(parsearPeticion("GET / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n", p) == ResultadoParseo::Grande);
+    CHECK(parsearPeticion("BASURA\r\n\r\n", p) == ResultadoParseo::Invalida);
+    CHECK(esIpLocal("192.168.0.10"));
+    CHECK(esIpLocal("10.1.2.3"));
+    CHECK(esIpLocal("172.20.0.1"));
+    CHECK(esIpLocal("127.0.0.1"));
+    CHECK(!esIpLocal("172.32.0.1"));
+    CHECK(!esIpLocal("8.8.8.8"));
+    CHECK(!esIpLocal("192.168.1"));
+    CHECK_EQ(fichaAleatoria(8).size(), static_cast<size_t>(16));
+    CHECK(fichaAleatoria() != fichaAleatoria());
+    RespuestaWeb r;
+    r.cuerpo = "{}";
+    const std::string t = serializarRespuesta(r);
+    CHECK(t.rfind("HTTP/1.1 200 OK\r\n", 0) == 0);
+    CHECK(t.find("Content-Length: 2\r\n") != std::string::npos);
+
+#ifndef _WIN32
+    // Ida y vuelta de verdad por la red (en la misma computadora).
+    ServidorWeb srv;
+    std::string error;
+    int puerto = 0;
+    for (int intento = 0; intento < 20 && !srv.activo(); ++intento) {
+        puerto = 18700 + intento;
+        srv.iniciar(puerto, [](const PeticionWeb& p) {
+            RespuestaWeb r;
+            r.cuerpo = "{\"ruta\":" + jsonTexto(p.ruta) + ",\"cuerpo\":" + jsonTexto(p.cuerpo) + "}";
+            return r;
+        }, error);
+    }
+    CHECK(srv.activo());
+    if (srv.activo()) {
+        ServidorWeb otro;
+        CHECK(!otro.iniciar(puerto, [](const PeticionWeb&) { return RespuestaWeb(); }, error));  // puerto ocupado
+        CHECK(error.find("ocupado") != std::string::npos);
+        const std::string orden = "curl -s -m 5 -X POST --data-binary 'hola' http://127.0.0.1:" + std::to_string(puerto) + "/api/eco";
+        FILE* f = popen(orden.c_str(), "r");
+        std::string salida;
+        char b[256];
+        while (f && fgets(b, sizeof b, f)) salida += b;
+        if (f) pclose(f);
+        CHECK_EQ(salida, std::string("{\"ruta\":\"/api/eco\",\"cuerpo\":\"hola\"}"));
+        srv.detener();
+        CHECK(!srv.activo());
+    }
+#endif
+}
+
+static void pruebasMovil(db::Conexion& con, db::Dialecto dialecto) {
+    db::crearEsquema(con, dialecto);
+    Repositorio repo(con, dialecto);
+    repo.usarIteracionesHash(1000);
+    repo.asegurarUsuarioMaestro(std::vector<uint8_t>(16, 7));
+    repo.usarUsuario("admin");
+    const Fecha hoy = Fecha::hoy();
+    PreciosDia pr;
+    pr.fecha = hoy;
+    pr.precioLibra[CAFE_UVA] = 8.5;
+    pr.precioLibra[CAFE_HUMEDO] = 30;   // L 3,000 / qq
+    pr.precioLibra[CAFE_SECO] = 60;     // L 6,000 / qq
+    repo.guardarPrecios(pr);
+    repo.registrarMovimientoManual(hoy, TipoMovimiento::Ingreso, 5000000, "Fondo", CAJA_CAFE);
+    const Cliente juan = repo.obtenerORegistrarCliente("0801-1980-33333", "Juan Pérez", "", CLIENTE_PRODUCTOR);
+    repo.obtenerORegistrarCliente("0801-1981-44444", "María López", "", CLIENTE_PRODUCTOR);
+
+    ApiMovil api(repo);
+    // Sin ingresar no se puede nada.
+    CHECK_EQ(api.atender(peticion("GET", "/api/estado")).estado, 401);
+    CHECK_EQ(api.atender(peticion("GET", "/api/estado", "", "inventada")).estado, 401);
+    // Contraseña equivocada, y bloqueo después de 5 intentos.
+    CHECK_EQ(api.atender(peticion("POST", "/api/ingresar", "{\"usuario\":\"admin\",\"contrasena\":\"mala\"}")).estado, 401);
+    for (int i = 0; i < 4; ++i) api.atender(peticion("POST", "/api/ingresar", "{\"usuario\":\"admin\",\"contrasena\":\"mala\"}"));
+    CHECK_EQ(api.atender(peticion("POST", "/api/ingresar", std::string("{\"usuario\":\"admin\",\"contrasena\":\"") +
+                                                                CONTRASENA_INICIAL + "\"}")).estado, 429);
+    ApiMovil api2(repo);  // otra vez (como al reiniciar el programa)
+    CHECK_EQ(api2.atender(peticion("POST", "/api/ingresar", "{basura")).estado, 400);
+    const ResultadoMovil in = api2.atender(peticion("POST", "/api/ingresar", std::string("{\"usuario\":\"admin\",\"contrasena\":\"") +
+                                                                                 CONTRASENA_INICIAL + "\"}"));
+    CHECK_EQ(in.estado, 200);
+    const std::string ficha = in.cuerpo["ficha"].texto();
+    CHECK_EQ(ficha.size(), static_cast<size_t>(48));
+    CHECK_EQ(api2.sesionesAbiertas(), static_cast<size_t>(1));
+
+    // Estado: precios del día en su unidad (uva por libra, pergamino por quintal) y descuentos.
+    const ResultadoMovil est = api2.atender(peticion("GET", "/api/estado", "", ficha));
+    CHECK_EQ(est.estado, 200);
+    CHECK(est.cuerpo["preciosHoy"].booleano());
+    CHECK_EQ(est.cuerpo["tipos"].tamano(), static_cast<size_t>(3));
+    CHECK_EQ(est.cuerpo["tipos"][static_cast<size_t>(0)]["precio"].numero(), 8.5);
+    CHECK_EQ(est.cuerpo["tipos"][static_cast<size_t>(0)]["unidad"].texto(), std::string("lb"));
+    CHECK_EQ(est.cuerpo["tipos"][2]["precio"].numero(), 6000.0);
+    CHECK_EQ(est.cuerpo["tipos"][2]["unidad"].texto(), std::string("qq"));
+    CHECK_EQ(est.cuerpo["tipos"][1]["descuento"].numero(), DESCUENTO_HUMEDO_PREDETERMINADO);
+    CHECK_EQ(est.cuerpo["siguientePergamino"].texto(), numeroFactura(CATEGORIA_PERGAMINO, 1));
+
+    // Buscar productores: por nombre (sin acentos) o por DNI.
+    CHECK_EQ(api2.atender(peticion("GET", "/api/clientes?q=perez", "", ficha)).cuerpo["clientes"].tamano(), static_cast<size_t>(1));
+    const ResultadoMovil porDni = api2.atender(peticion("GET", "/api/clientes?q=1981", "", ficha));
+    const Json& primero = porDni.cuerpo["clientes"][static_cast<size_t>(0)];
+    CHECK_EQ(primero["nombre"].texto(), std::string("María López"));
+    CHECK_EQ(api2.atender(peticion("GET", "/api/clientes?q=zz", "", ficha)).cuerpo["clientes"].tamano(), static_cast<size_t>(0));
+
+    // Productor nuevo desde el teléfono (DNI validado); si ya existe, se usa el mismo.
+    CHECK_EQ(api2.atender(peticion("POST", "/api/clientes", "{\"nombre\":\"Pedro\",\"dni\":\"123\"}", ficha)).estado, 400);
+    const ResultadoMovil nc = api2.atender(peticion("POST", "/api/clientes",
+                                                    "{\"nombre\":\"Pedro Gómez\",\"dni\":\"0801199012345\",\"telefono\":\"9999-1111\"}", ficha));
+    CHECK_EQ(nc.estado, 200);
+    CHECK(!nc.cuerpo["existia"].booleano());
+    CHECK_EQ(nc.cuerpo["cliente"]["dni"].texto(), std::string("0801-1990-12345"));
+    CHECK(api2.atender(peticion("POST", "/api/clientes", "{\"nombre\":\"Otro\",\"dni\":\"0801-1990-12345\"}", ficha))
+              .cuerpo["existia"].booleano());
+
+    // Cálculo: pergamino seco, 10 sacos, bruto 1,010 lb -> tara 10 (1 lb por saco), neto 1,000, 45 % -> 550 lb = 5.50 qq.
+    const ResultadoMovil cal = api2.atender(peticion("POST", "/api/calcular", "{\"tipo\":3,\"bruto\":\"1,010\",\"sacos\":10}", ficha));
+    CHECK_EQ(cal.estado, 200);
+    CHECK_EQ(cal.cuerpo["tara"].numero(), 10.0);
+    CHECK_EQ(cal.cuerpo["neto"].numero(), 1000.0);
+    CHECK_EQ(cal.cuerpo["pagar"].numero(), 550.0);
+    CHECK_EQ(cal.cuerpo["subtotal"].entero(), 3300000LL);  // 5.5 qq x L 6,000
+    // Igual que en la computadora: misma línea, mismo subtotal.
+    LineaFactura ref{CAFE_SECO, 1000, 0, 60, 0, 10, 10, 45};
+    CHECK_EQ(cal.cuerpo["subtotal"].entero(), static_cast<long long>(calcularSubtotal(ref.librasPagadas(), ref.precioLibra)));
+    CHECK_EQ(api2.atender(peticion("POST", "/api/calcular", "{\"tipo\":3,\"bruto\":10,\"tara\":10}", ficha)).estado, 400);
+    CHECK_EQ(api2.atender(peticion("POST", "/api/calcular", "{\"tipo\":1,\"bruto\":100,\"sacos\":1.5}", ficha)).estado, 400);
+    CHECK_EQ(api2.atender(peticion("POST", "/api/calcular", "{\"tipo\":2,\"bruto\":100,\"descuento\":100}", ficha)).estado, 400);
+    CHECK_EQ(api2.atender(peticion("POST", "/api/calcular", "{\"tipo\":9,\"bruto\":100}", ficha)).estado, 400);
+    // Precio escrito a mano (por quintal en el pergamino).
+    CHECK_EQ(api2.atender(peticion("POST", "/api/calcular", "{\"tipo\":3,\"bruto\":1000,\"descuento\":0,\"precio\":5000}", ficha))
+                 .cuerpo["subtotal"].entero(), 5000000LL);
+
+    // Comprobante: se guarda con las reglas de la computadora, a nombre del usuario del teléfono.
+    const std::string cuerpo = "{\"clave\":\"c1\",\"clienteId\":" + std::to_string(juan.id) +
+                               ",\"lineas\":[{\"tipo\":3,\"bruto\":1010,\"sacos\":10},{\"tipo\":2,\"bruto\":500}],"
+                               "\"pagado\":20000,\"vence\":\"" + hoy.sumarDias(7).iso() + "\",\"observaciones\":\"Desde el celular\"}";
+    const ResultadoMovil comp = api2.atender(peticion("POST", "/api/comprobante", cuerpo, ficha));
+    CHECK_EQ(comp.estado, 200);
+    CHECK(comp.facturaId > 0);
+    CHECK_EQ(comp.cuerpo["numero"].texto(), numeroFactura(CATEGORIA_PERGAMINO, 1));
+    CHECK(comp.aviso.find("Juan Pérez") != std::string::npos);
+    const auto f = repo.facturaPorId(comp.facturaId);
+    CHECK(f.has_value());
+    if (f) {
+        CHECK_EQ(f->lineas.size(), static_cast<size_t>(2));
+        CHECK_EQ(f->pagado, 2000000LL);
+        CHECK_EQ(f->total, 3300000LL + calcularSubtotal(LineaFactura{CAFE_HUMEDO, 500, 0, 30, 0, 0, 0, 52}.librasPagadas(), 30));
+        CHECK(f->saldo > 0);
+        CHECK(f->vencimientoSaldo.has_value());
+        CHECK_EQ(f->usuario, std::string("admin"));
+        CHECK_EQ(f->observaciones, std::string("Desde el celular"));
+    }
+    // Si el teléfono reintenta (se cortó el Wi-Fi), no se guarda dos veces.
+    const ResultadoMovil rep = api2.atender(peticion("POST", "/api/comprobante", cuerpo, ficha));
+    CHECK(rep.cuerpo["repetido"].booleano());
+    CHECK_EQ(rep.facturaId, 0L);
+    CHECK_EQ(repo.siguienteNumeroFactura(CATEGORIA_PERGAMINO), 2L);
+    // Uva y pergamino no van juntos; sin productor no se guarda; pagado de más tampoco.
+    const std::string base = "{\"clienteId\":" + std::to_string(juan.id) + ",\"lineas\":";
+    CHECK_EQ(api2.atender(peticion("POST", "/api/comprobante", base + "[{\"tipo\":1,\"bruto\":100},{\"tipo\":3,\"bruto\":100}]}", ficha)).estado, 400);
+    CHECK_EQ(api2.atender(peticion("POST", "/api/comprobante", "{\"lineas\":[{\"tipo\":1,\"bruto\":100}]}", ficha)).estado, 400);
+    CHECK_EQ(api2.atender(peticion("POST", "/api/comprobante", base + "[{\"tipo\":1,\"bruto\":100}],\"pagado\":999999}", ficha)).estado, 400);
+    CHECK_EQ(api2.atender(peticion("POST", "/api/comprobante", base + "[]}", ficha)).estado, 400);
+    // Sin "pagado" se paga todo. Uva: 100 lb x 8.5 = L 850.
+    const ResultadoMovil uva = api2.atender(peticion("POST", "/api/comprobante", base + "[{\"tipo\":1,\"bruto\":100}]}", ficha));
+    CHECK_EQ(uva.estado, 200);
+    CHECK_EQ(uva.cuerpo["numero"].texto(), numeroFactura(CATEGORIA_UVA, 1));
+    CHECK(!uva.cuerpo["haySaldo"].booleano());
+    // Como en la computadora, pagar más de lo que hay en la caja se permite, pero se avisa.
+    CHECK_EQ(est.cuerpo["caja"].entero(), 5000000LL);
+    const ResultadoMovil sinCaja = api2.atender(peticion("POST", "/api/comprobante", base + "[{\"tipo\":1,\"bruto\":900000}]}", ficha));
+    CHECK_EQ(sinCaja.estado, 200);
+    CHECK(sinCaja.cuerpo["avisoCaja"].texto().find("negativo") != std::string::npos);
+    CHECK(sinCaja.aviso.find("negativo") != std::string::npos);
+    CHECK(!uva.cuerpo.tiene("avisoCaja"));
+
+    // Depósito: peso neto con la tara de los sacos, sin pagar nada.
+    const Centavos cajaAntes = repo.resumenCaja(hoy).esperado;
+    const ResultadoMovil dep = api2.atender(peticion("POST", "/api/deposito",
+        "{\"clave\":\"d1\",\"clienteId\":" + std::to_string(juan.id) + ",\"tipo\":3,\"bruto\":2000,\"sacos\":20,\"observaciones\":\"Bodega 2\"}", ficha));
+    CHECK_EQ(dep.estado, 200);
+    CHECK(dep.depositoId > 0);
+    const auto d = repo.depositoPorId(dep.depositoId);
+    CHECK(d.has_value());
+    if (d) {
+        CHECK_EQ(d->libras, 1980.0);
+        CHECK_EQ(d->tara, 20.0);
+        CHECK_EQ(d->sacos, 20);
+    }
+    CHECK_EQ(repo.resumenCaja(hoy).esperado, cajaAntes);
+    CHECK_EQ(api2.atender(peticion("POST", "/api/deposito", "{\"clave\":\"d1\",\"clienteId\":" + std::to_string(juan.id) +
+                                                              ",\"tipo\":3,\"bruto\":2000}", ficha)).depositoId, 0L);
+    CHECK_EQ(api2.atender(peticion("POST", "/api/deposito", "{\"clienteId\":0,\"tipo\":3,\"bruto\":2000}", ficha)).estado, 400);
+
+    // Reimprimir pide a la computadora que imprima otra vez.
+    const ResultadoMovil re = api2.atender(peticion("POST", "/api/reimprimir", "{\"tipo\":\"deposito\",\"id\":" + std::to_string(dep.depositoId) + "}", ficha));
+    CHECK(re.reimpresion);
+    CHECK_EQ(re.depositoId, dep.depositoId);
+
+    // En SOLO CONSULTA solo se puede mirar.
+    api2.soloConsulta(true, "otra computadora tiene los datos");
+    CHECK_EQ(api2.atender(peticion("POST", "/api/comprobante", base + "[{\"tipo\":1,\"bruto\":10}]}", ficha)).estado, 409);
+    CHECK_EQ(api2.atender(peticion("GET", "/api/estado", "", ficha)).estado, 200);
+    api2.soloConsulta(false);
+    // La bitácora anota lo hecho desde el teléfono.
+    bool ingreso = false;
+    for (const auto& b : repo.bitacora(hoy, hoy))
+        if (b.accion.find("teléfono") != std::string::npos) ingreso = true;
+    CHECK(ingreso);
+    // Salir y sesiones vencidas.
+    api2.vencerSesiones();
+    CHECK_EQ(api2.atender(peticion("GET", "/api/estado", "", ficha)).estado, 401);
+    // El usuario del programa vuelve a ser el de la computadora.
+    CHECK_EQ(repo.usuarioActual(), std::string("admin"));
+}
+
+#ifndef _WIN32
+// "pruebas --servidor-movil <puerto> <index.html>": servidor de prueba con datos de ejemplo para
+// revisar la página del teléfono en un navegador (las impresiones solo se anotan en la consola).
+static int servidorMovilDePrueba(int puerto, const std::string& html) {
+    db::Conexion con;
+    const char* base = std::getenv("TMPDIR");
+    const std::string ruta = std::string(base ? base : "/tmp") + "/servidor_movil.db";
+    std::remove(ruta.c_str());
+    con.abrir("Driver=SQLite3;Database=" + ruta + ";");
+    db::crearEsquema(con, db::Dialecto::SQLite);
+    Repositorio repo(con, db::Dialecto::SQLite);
+    repo.usarIteracionesHash(1000);
+    repo.asegurarUsuarioMaestro(std::vector<uint8_t>(16, 7));
+    repo.usarUsuario("admin");
+    const Fecha hoy = Fecha::hoy();
+    PreciosDia pr;
+    pr.fecha = hoy;
+    pr.precioLibra[CAFE_UVA] = 10.5;
+    pr.precioLibra[CAFE_HUMEDO] = 31.5;
+    pr.precioLibra[CAFE_SECO] = 62;
+    repo.guardarPrecios(pr);
+    repo.registrarMovimientoManual(hoy, TipoMovimiento::Ingreso, 10000000, "Fondo", CAJA_CAFE);
+    repo.obtenerORegistrarCliente("0801-1980-33333", "Juan Antonio Pérez Hernández", "9999-0000", CLIENTE_PRODUCTOR);
+    repo.obtenerORegistrarCliente("0801-1981-44444", "María López", "", CLIENTE_PRODUCTOR);
+    repo.obtenerORegistrarCliente("1201-1975-00321", "José Pérez Mejía", "", CLIENTE_PRODUCTOR);
+    ApiMovil api(repo);
+    std::mutex m;
+    ServidorWeb srv;
+    std::string error;
+    if (!srv.iniciar(puerto, [&](const PeticionWeb& p) {
+            RespuestaWeb r;
+            if (p.ruta == "/" || p.ruta == "/index.html") {
+                std::ifstream f(html, std::ios::binary);
+                std::stringstream ss;
+                ss << f.rdbuf();
+                r.tipo = "text/html; charset=utf-8";
+                r.cuerpo = ss.str();
+                return r;
+            }
+            std::lock_guard<std::mutex> l(m);
+            ResultadoMovil res = api.atender(p);
+            if (res.facturaId || res.depositoId) {
+                res.cuerpo["impreso"] = true;
+                res.cuerpo["impresora"] = "Impresora de prueba";
+                std::cout << "IMPRIMIR " << (res.facturaId ? "comprobante " : "deposito ")
+                          << (res.facturaId ? res.facturaId : res.depositoId) << " | " << res.aviso << std::endl;
+            }
+            r.estado = res.estado;
+            r.cuerpo = res.cuerpo.serializar();
+            return r;
+        }, error)) {
+        std::cout << error << "\n";
+        return 1;
+    }
+    std::cout << "Servidor en http://127.0.0.1:" << puerto << "/" << std::endl;
+    for (;;) std::this_thread::sleep_for(std::chrono::seconds(60));
+}
+#endif
+
 static int ejecutarPruebasBD() {
     db::Conexion con;
 #ifdef _WIN32
@@ -1852,6 +2163,11 @@ static int ejecutarPruebasBD() {
     pruebasMigracionCajas(con, db::Dialecto::Access);
     con.cerrar();
     DeleteFileW(ruta.c_str());
+    if (!db::crearArchivoAccess(ruta).empty()) return 1;
+    con.abrir(db::cadenaConexionAccess(rutaUtf8));
+    pruebasMovil(con, db::Dialecto::Access);
+    con.cerrar();
+    DeleteFileW(ruta.c_str());
 #else
     const char* base = std::getenv("TMPDIR");
     std::string ruta = std::string(base ? base : "/tmp") + "/pruebas_beneficio.db";
@@ -1877,6 +2193,10 @@ static int ejecutarPruebasBD() {
     std::remove(ruta.c_str());
     con.abrir("Driver=SQLite3;Database=" + ruta + ";");
     pruebasMigracionCajas(con, db::Dialecto::SQLite);
+    con.cerrar();
+    std::remove(ruta.c_str());
+    con.abrir("Driver=SQLite3;Database=" + ruta + ";");
+    pruebasMovil(con, db::Dialecto::SQLite);
     con.cerrar();
     std::remove(ruta.c_str());
 #endif
@@ -2075,6 +2395,9 @@ int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
 #endif
     if (argc > 2 && std::strcmp(argv[1], "--documento") == 0) return vistaDocumento(argv[2]);
+#ifndef _WIN32
+    if (argc > 3 && std::strcmp(argv[1], "--servidor-movil") == 0) return servidorMovilDePrueba(std::atoi(argv[2]), argv[3]);
+#endif
     if (argc > 1 && std::strcmp(argv[1], "--venta") == 0) {
         // Recibo de venta de ejemplo: pruebas --venta | python tools/vista_comprobante.py salida.png
         Empresa e;
@@ -2233,6 +2556,7 @@ int main(int argc, char** argv) {
     pruebasSeguridad();
     pruebasSincronizacion();
     pruebasPanel();
+    pruebasServidorWeb();
     try {
         if (ejecutarPruebasBD() != 0) return 1;
     } catch (const std::exception& e) {

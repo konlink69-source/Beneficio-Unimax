@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4A1E1B">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="application-name" content="Unimax">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icono.svg" type="image/svg+xml">
+<title>Unimax en el teléfono</title>
+<style>
+:root {
+  --cafe: #4A1E1B;
+  --cafe-hover: #653029;
+  --cafe-claro: #8A5A3C;
+  --crema: #F1EADB;
+  --fondo: #F7F3EC;
+  --tarjeta: #FFFFFF;
+  --borde: #E6DED2;
+  --texto: #2B211E;
+  --suave: #70635A;
+  --verde: #168742;
+  --rojo: #CD372D;
+  --vino: #9B1B30;
+  --ambar: #A8620A;
+  --campo: #FAF7F2;
+  --radio: 14px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--fondo); color: var(--texto); }
+body { font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.oculto { display: none !important; }
+
+/* ---- Barra de arriba */
+.barra { background: var(--cafe); color: var(--crema); padding: 14px 16px 16px; padding-top: calc(14px + env(safe-area-inset-top)); position: sticky; top: 0; z-index: 5; }
+.barra .fila { display: flex; align-items: center; gap: 12px; }
+.barra h1 { font-size: 19px; margin: 0; font-weight: 700; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barra .sub { font-size: 13px; opacity: .78; margin-top: 2px; }
+.atras { background: none; border: 0; color: var(--crema); width: 40px; height: 40px; margin: -8px 0 -8px -8px; border-radius: 50%; display: grid; place-items: center; }
+.atras:active { background: rgba(255,255,255,.12); }
+.atras svg { width: 24px; height: 24px; }
+.estado-red { width: 10px; height: 10px; border-radius: 50%; background: #6FCF8E; flex: none; }
+.estado-red.mal { background: #FF8A80; }
+
+main { padding: 16px; padding-bottom: 120px; max-width: 640px; margin: 0 auto; }
+.tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: var(--radio); padding: 16px; margin-bottom: 14px; }
+.tarjeta h2 { font-size: 15px; margin: 0 0 12px; color: var(--cafe); font-weight: 700; }
+.nota { color: var(--suave); font-size: 14px; }
+.error { color: var(--rojo); font-size: 14px; white-space: pre-line; }
+.aviso { background: #FFF4E0; border: 1px solid #F0D7A8; color: #6B4205; border-radius: 10px; padding: 10px 12px; font-size: 14px; white-space: pre-line; }
+
+/* ---- Campos */
+label.campo { display: block; margin-bottom: 12px; }
+label.campo > span { display: block; font-size: 14px; color: var(--suave); margin-bottom: 4px; }
+input[type=text], input[type=password], input[type=date], input[type=search], textarea, input:not([type]) {
+  width: 100%; height: 50px; border: 1px solid var(--borde); background: var(--campo); border-radius: 10px; padding: 0 14px; font-size: 18px; outline: none;
+}
+textarea { height: 72px; padding: 10px 14px; font-size: 16px; resize: vertical; }
+input:focus, textarea:focus { border-color: var(--cafe-claro); background: #fff; box-shadow: 0 0 0 3px rgba(138,90,60,.18); }
+input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dos label.campo { margin-bottom: 12px; }
+
+/* ---- Botones */
+.boton { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; border-radius: 12px; border: 1px solid var(--borde); background: #fff; font-weight: 600; font-size: 17px; padding: 0 16px; cursor: pointer; }
+.boton:active { transform: scale(.99); background: var(--fondo); }
+.boton.principal { background: var(--cafe); border-color: var(--cafe); color: #fff; }
+.boton.principal:active { background: var(--cafe-hover); }
+.boton[disabled] { opacity: .55; }
+.boton.chico { min-height: 40px; font-size: 15px; width: auto; border-radius: 10px; }
+.enlace { background: none; border: 0; color: var(--cafe-claro); font-weight: 600; padding: 6px 0; font-size: 15px; }
+
+/* ---- Ingreso */
+.ingreso { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 24px 20px; max-width: 440px; margin: 0 auto; }
+.marca { text-align: center; margin-bottom: 26px; }
+.marca .sello { width: 76px; height: 76px; border-radius: 50%; background: var(--cafe); color: var(--crema); display: grid; place-items: center; margin: 0 auto 14px; }
+.marca .sello svg { width: 40px; height: 40px; }
+.marca h1 { margin: 0; font-size: 26px; letter-spacing: .5px; color: var(--cafe); }
+.marca p { margin: 4px 0 0; color: var(--suave); }
+
+/* ---- Inicio */
+.precios { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.precio { border-radius: 10px; background: var(--fondo); padding: 10px 8px; text-align: center; }
+.precio b { display: block; font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.precio small { color: var(--suave); font-size: 12px; white-space: nowrap; }
+.precio .punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
+.acciones { display: grid; gap: 12px; margin: 4px 0 18px; }
+.accion { display: flex; align-items: center; gap: 14px; text-align: left; padding: 18px 16px; border-radius: var(--radio); border: 0; background: var(--cafe); color: #fff; min-height: 86px; }
+.accion.clara { background: #fff; color: var(--texto); border: 1px solid var(--borde); }
+.accion svg { width: 34px; height: 34px; flex: none; }
+.accion b { display: block; font-size: 18px; }
+.accion small { opacity: .8; font-size: 14px; }
+.historial .item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--borde); }
+.historial .item:first-of-type { border-top: 0; padding-top: 0; }
+.historial .item div { flex: 1; min-width: 0; }
+.historial .item b { display: block; }
+.historial .item span { color: var(--suave); font-size: 14px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Productor */
+.resultados { margin-top: 8px; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+.resultados button { display: block; width: 100%; text-align: left; padding: 12px 14px; border: 0; border-top: 1px solid var(--borde); background: #fff; }
+.resultados button:first-child { border-top: 0; }
+.resultados button:active { background: var(--fondo); }
+.resultados small { color: var(--suave); display: block; }
+.elegido { display: flex; align-items: center; gap: 12px; background: var(--fondo); border-radius: 10px; padding: 12px 14px; }
+.elegido div { flex: 1; min-width: 0; }
+.elegido b { display: block; font-size: 17px; }
+.elegido small { color: var(--suave); }
+
+/* ---- Tipo de café */
+.tipos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.tipo { min-height: 58px; border-radius: 10px; border: 1.5px solid var(--borde); background: #fff; font-weight: 600; font-size: 15px; line-height: 1.2; padding: 6px; }
+.tipo small { display: block; font-weight: 400; color: var(--suave); font-size: 12px; margin-top: 2px; }
+.tipo.activo { border-color: var(--cafe); background: var(--crema); color: var(--cafe); }
+.tipo[disabled] { opacity: .4; }
+.calculo { border-radius: 10px; background: var(--fondo); padding: 12px 14px; margin-bottom: 12px; min-height: 50px; }
+.calculo .linea { display: flex; justify-content: space-between; font-size: 15px; color: var(--suave); }
+.calculo .linea b { color: var(--texto); font-variant-numeric: tabular-nums; }
+.calculo .grande { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--borde); }
+.calculo .grande b { font-size: 22px; color: var(--verde); font-variant-numeric: tabular-nums; }
+
+/* ---- Pesadas agregadas */
+.pesada { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--borde); }
+.pesada:first-child { border-top: 0; padding-top: 0; }
+.pesada div { flex: 1; min-width: 0; }
+.pesada b { display: block; }
+.pesada span { color: var(--suave); font-size: 14px; }
+.pesada .monto { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.quitar { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--fondo); color: var(--rojo); font-size: 20px; line-height: 1; flex: none; }
+.total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0 2px; border-top: 2px solid var(--texto); margin-top: 6px; }
+.total b { font-size: 24px; font-variant-numeric: tabular-nums; }
+
+/* ---- Barra fija de abajo */
+.pie { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); background: rgba(247,243,236,.96); border-top: 1px solid var(--borde); z-index: 6; }
+.pie .boton { max-width: 608px; margin: 0 auto; }
+
+/* ---- Ventana de confirmar y de resultado */
+.velo { position: fixed; inset: 0; background: rgba(43,33,30,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
+.hoja { background: #fff; width: 100%; max-width: 640px; border-radius: 20px 20px 0 0; padding: 20px 18px; padding-bottom: calc(18px + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; animation: subir .22s ease-out; }
+@keyframes subir { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hoja { animation: none; } }
+.hoja h3 { margin: 0 0 12px; font-size: 20px; }
+.hoja .datos { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin-bottom: 14px; font-size: 16px; }
+.hoja .datos dt { color: var(--suave); }
+.hoja .datos dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hoja .botones { display: grid; gap: 10px; margin-top: 16px; }
+.listo { text-align: center; padding: 26px 16px 8px; }
+.listo .circulo { width: 78px; height: 78px; border-radius: 50%; margin: 0 auto 14px; display: grid; place-items: center; background: #E2F4E8; color: var(--verde); }
+.listo .circulo.alerta { background: #FFF1D6; color: var(--ambar); }
+.listo .circulo svg { width: 42px; height: 42px; }
+.listo h2 { margin: 0; font-size: 26px; color: var(--cafe); }
+.listo p { margin: 6px 0 0; color: var(--suave); }
+.cargando { position: fixed; inset: 0; background: rgba(247,243,236,.7); display: grid; place-items: center; z-index: 30; }
+.rueda { width: 44px; height: 44px; border-radius: 50%; border: 4px solid var(--borde); border-top-color: var(--cafe); animation: girar .8s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+.mensaje-red { position: fixed; left: 16px; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); background: var(--texto); color: #fff; padding: 12px 14px; border-radius: 12px; z-index: 25; font-size: 15px; max-width: 608px; margin: 0 auto; }
+</style>
+</head>
+<body>
+
+<!-- ============================================ Ingreso -->
+<section id="vIngreso" class="ingreso oculto">
+  <div class="marca">
+    <div class="sello"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><g transform="rotate(-35 12 12)"><ellipse cx="12" cy="12" rx="6" ry="9.2"/><path d="M12 3c-2.4 3-2.4 6 0 9s2.4 6 0 9"/></g></svg></div>
+    <h1 id="ingEmpresa">Beneficio Unimax</h1>
+    <p>Comprobantes y depósitos desde el teléfono</p>
+  </div>
+  <form id="fIngreso" class="tarjeta" autocomplete="on">
+    <label class="campo"><span>Usuario</span><input id="ingUsuario" type="text" autocapitalize="none" autocomplete="username" required></label>
+    <label class="campo"><span>Contraseña</span><input id="ingClave" type="password" autocomplete="current-password" required></label>
+    <p id="ingError" class="error"></p>
+    <button class="boton principal" type="submit">Ingresar</button>
+  </form>
+  <p class="nota" style="text-align:center">Use el mismo usuario y contraseña del programa de la computadora.</p>
+</section>
+
+<!-- ============================================ Inicio -->
+<section id="vInicio" class="oculto">
+  <header class="barra">
+    <div class="fila">
+      <div style="flex:1;min-width:0">
+        <h1 id="iniEmpresa">Beneficio Unimax</h1>
+        <div class="sub" id="iniSub"></div>
+      </div>
+      <span class="estado-red" id="red" title="Conexión con la computadora"></span>
+      <button class="boton chico" id="bSalir" style="background:transparent;color:var(--crema);border-color:rgba(241,234,219,.35)">Salir</button>
+    </div>
+  </header>
+  <main>
+    <div class="tarjeta">
+      <h2 id="iniPreciosTitulo">Precio del día</h2>
+      <div class="precios" id="iniPrecios"></div>
+      <p class="nota" id="iniCaja" style="margin:12px 0 0"></p>
+    </div>
+    <div class="acciones">
+      <button class="accion" id="bNuevoComp">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>
+        <span><b>Comprobante de compra</b><small>Pesar, calcular y pagar</small></span>
+      </button>
+      <button class="accion clara" id="bNuevoDep">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11H3z"/><path d="M8 20v-6h8v6"/></svg>
+        <span><b>Depósito</b><small>Café que el productor deja guardado</small></span>
+      </button>
+    </div>
+    <div class="tarjeta historial">
+      <h2>Enviados hoy desde este teléfono</h2>
+      <div id="iniHistorial"></div>
+    </div>
+  </main>
+</section>
+
+<!-- ============================================ Comprobante / Depósito (mismo formulario) -->
+<section id="vForm" class="oculto">
+  <header class="barra">
+    <div class="fila">
+      <button class="atras" id="bAtras" aria-label="Volver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <div style="flex:1;min-width:0">
+        <h1 id="fTitulo">Comprobante de compra</h1>
+        <div class="sub" id="fNumero"></div>
+      </div>
+    </div>
+  </header>
+  <main>
+    <!-- Productor -->
+    <div class="tarjeta">
+      <h2>Productor</h2>
+      <div id="prodBuscar">
+        <input id="prodQ" type="search" placeholder="Nombre o DNI del productor" autocomplete="off">
+        <div class="resultados oculto" id="prodResultados"></div>
+        <p class="nota oculto" id="prodNada"></p>
+        <button class="enlace" id="bProdNuevo" type="button">+ Productor nuevo</button>
+      </div>
+      <div id="prodNuevo" class="oculto">
+        <label class="campo"><span>Nombre completo</span><input id="npNombre" type="text" autocomplete="off"></label>
+        <label class="campo"><span>DNI (13 números) o RTN</span><input id="npDni" type="text" inputmode="numeric" autocomplete="off" placeholder="0801-1990-12345"></label>
+        <label class="campo"><span>Teléfono (opcional)</span><input id="npTel" type="text" inputmode="tel" autocomplete="off"></label>
+        <p class="error" id="npError"></p>
+        <div class="dos">
+          <button class="boton" type="button" id="bNpCancelar">Cancelar</button>
+          <button class="boton principal" type="button" id="bNpGuardar">Registrar</button>
+        </div>
+      </div>
+      <div id="prodElegido" class="elegido oculto">
+        <div><b id="peNombre"></b><small id="peDni"></small></div>
+        <button class="enlace" type="button" id="bProdCambiar">Cambiar</button>
+      </div>
+    </div>
+
+    <!-- Pesada -->
+    <div class="tarjeta">
+      <h2 id="pesTitulo">Pesada</h2>
+      <div class="tipos" id="tipos"></div>
+      <p class="nota oculto" id="tiposNota" style="margin:-6px 0 12px"></p>
+      <div class="dos">
+        <label class="campo"><span>Sacos</span><input id="cSacos" class="num" inputmode="numeric" autocomplete="off" placeholder="0"></label>
+        <label class="campo"><span>Peso bruto (lb)</span><input id="cBruto" class="num" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+      </div>
+      <div class="dos">
+        <label class="campo"><span>Tara (lb)</span><input id="cTara" class="num" inputmode="decimal" autocomplete="off" placeholder="0.00"></label>
+        <label class="campo" id="campoDesc"><span>Descuento (%)</span><input id="cDesc" class="num" inputmode="decimal" autocomplete="off"></label>
+      </div>
+      <label class="campo" id="campoPrecio"><span id="lblPrecio">Precio por libra (L)</span><input id="cPrecio" class="num" inputmode="decimal" autocomplete="off"></label>
+      <div class="calculo" id="calculo"><span class="nota">Escriba el peso bruto.</span></div>
+      <button class="boton" type="button" id="bAgregar">+ Agregar otra pesada</button>
+    </div>
+
+    <!-- Pesadas agregadas y pago (solo comprobante) -->
+    <div class="tarjeta oculto" id="tarjLineas">
+      <h2>Pesadas del comprobante</h2>
+      <div id="lineas"></div>
+      <div class="total"><span>Total</span><b id="total">L 0.00</b></div>
+    </div>
+    <div class="tarjeta" id="tarjPago">
+      <h2>Pago</h2>
+      <label class="campo"><span>Pagado ahora (L)</span><input id="cPagado" class="num" inputmode="decimal" autocomplete="off"></label>
+      <p class="nota" id="saldoTexto" style="margin:-4px 0 12px"></p>
+      <label class="campo oculto" id="campoVence"><span>Fecha para pagar el saldo (opcional)</span><input id="cVence" type="date"></label>
+      <label class="campo" style="margin-bottom:0"><span>Observaciones (opcional)</span><textarea id="cObs" maxlength="250"></textarea></label>
+    </div>
+    <div class="tarjeta oculto" id="tarjObsDep">
+      <label class="campo" style="margin-bottom:0"><span>Observaciones (opcional)</span><textarea id="cObsDep" maxlength="250" placeholder="Por ejemplo: bodega 2"></textarea></label>
+    </div>
+  </main>
+  <div class="pie"><button class="boton principal" id="bGuardar">Guardar e imprimir</button></div>
+</section>
+
+<div id="hoja" class="velo oculto"><div class="hoja" id="hojaContenido"></div></div>
+<div id="cargando" class="cargando oculto"><div class="rueda"></div></div>
+<div id="mensajeRed" class="mensaje-red oculto"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const fmt = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const lps = (centavos) => "L " + fmt.format(centavos / 100);
+const COLORES = { 1: "#9B1B30", 2: "#8A5A3C", 3: "#4A1E1B" };
+const CORTO = { 1: "Uva", 2: "Pergamino húmedo", 3: "Pergamino seco" };
+const MINI = { 1: "Uva", 2: "Húmedo", 3: "Seco" };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let sesion = null;          // { ficha, nombre, usuario, empresa }
+let estado = null;          // precios, tipos, caja...
+let modo = "comprobante";   // o "deposito"
+let productor = null;
+let tipo = 3;
+let lineas = [];            // pesadas agregadas: { datos, calc }
+let calcActual = null;      // cálculo de la pesada que se está escribiendo
+let pagadoEditado = false;
+let clave = null;           // evita guardar dos veces si se reintenta
+
+try { sesion = JSON.parse(localStorage.getItem("unimax.sesion") || "null"); } catch (e) { sesion = null; }
+
+// ------------------------------------------------ Conexión con la computadora
+async function api(metodo, ruta, cuerpo) {
+  const op = { method: metodo, headers: {} };
+  if (sesion) op.headers["X-Ficha"] = sesion.ficha;
+  if (cuerpo !== undefined) { op.headers["Content-Type"] = "application/json"; op.body = JSON.stringify(cuerpo); }
+  let r;
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 30000);
+    op.signal = ctl.signal;
+    r = await fetch(ruta, op);
+    clearTimeout(t);
+  } catch (e) {
+    $("red").classList.add("mal");
+    throw new Error("No hay conexión con la computadora. Revise que el teléfono esté en el Wi‑Fi del beneficio y que el programa esté abierto.");
+  }
+  $("red").classList.remove("mal");
+  let j = {};
+  try { j = await r.json(); } catch (e) { j = {}; }
+  if (r.status === 401 && ruta !== "/api/ingresar") { salir(false); throw new Error(j.error || "Vuelva a ingresar."); }
+  if (!r.ok) { const e = new Error(j.error || "La computadora no pudo hacerlo."); e.estado = r.status; throw e; }
+  return j;
+}
+
+function cargando(si) { $("cargando").classList.toggle("oculto", !si); }
+let tMensaje = 0;
+function mensaje(texto) {
+  const m = $("mensajeRed");
+  m.textContent = texto;
+  m.classList.remove("oculto");
+  clearTimeout(tMensaje);
+  tMensaje = setTimeout(() => m.classList.add("oculto"), 5000);
+}
+
+function mostrar(vista) {
+  for (const v of ["vIngreso", "vInicio", "vForm"]) $(v).classList.toggle("oculto", v !== vista);
+  window.scrollTo(0, 0);
+}
+
+// ------------------------------------------------ Ingreso
+$("fIngreso").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("ingError").textContent = "";
+  cargando(true);
+  try {
+    const r = await api("POST", "/api/ingresar", { usuario: $("ingUsuario").value.trim(), contrasena: $("ingClave").value });
+    sesion = { ficha: r.ficha, nombre: r.nombre, usuario: r.usuario, empresa: r.empresa };
+    localStorage.setItem("unimax.sesion", JSON.stringify(sesion));
+    localStorage.setItem("unimax.usuario", r.usuario);
+    $("ingClave").value = "";
+    await irInicio();
+  } catch (e) {
+    $("ingError").textContent = e.message;
+  } finally {
+    cargando(false);
+  }
+});
+
+function salir(avisar) {
+  if (avisar && sesion) api("POST", "/api/salir", {}).catch(() => {});
+  sesion = null;
+  localStorage.removeItem("unimax.sesion");
+  $("ingUsuario").value = localStorage.getItem("unimax.usuario") || "";
+  mostrar("vIngreso");
+}
+$("bSalir").addEventListener("click", () => salir(true));
+
+// ------------------------------------------------ Inicio
+async function cargarEstado() {
+  estado = await api("GET", "/api/estado");
+  return estado;
+}
+
+async function irInicio() {
+  mostrar("vInicio");
+  $("iniEmpresa").textContent = (sesion && sesion.empresa) || "Beneficio Unimax";
+  $("iniSub").textContent = sesion ? sesion.nombre : "";
+  try {
+    await cargarEstado();
+    pintarInicio();
+  } catch (e) {
+    mensaje(e.message);
+  }
+  pintarHistorial();
+}
+
+function pintarInicio() {
+  if (!estado) return;
+  $("iniSub").textContent = (sesion ? sesion.nombre + " · " : "") + estado.fecha;
+  $("iniPreciosTitulo").textContent = estado.preciosHoy ? "Precio del día" : (estado.preciosDe ? "Precio del " + estado.preciosDe + " (hoy no hay)" : "Sin precios registrados");
+  $("iniPrecios").innerHTML = estado.tipos.map((t) =>
+    `<div class="precio"><small><span class="punto" style="background:${COLORES[t.tipo]}"></span>${esc(MINI[t.tipo])}</small>` +
+    `<b>${t.precio > 0 ? "L " + fmt.format(t.precio) : "—"}</b><small>por ${esc(t.nombreUnidad)}</small></div>`).join("");
+  $("iniCaja").textContent = "Caja de compra de café: " + estado.cajaTexto + (estado.soloConsulta ? " · La computadora está en SOLO CONSULTA" : "");
+}
+
+function historial() {
+  try {
+    const h = JSON.parse(localStorage.getItem("unimax.historial") || "[]");
+    const hoy = new Date().toDateString();
+    return h.filter((x) => x.dia === hoy);
+  } catch (e) { return []; }
+}
+function guardarHistorial(item) {
+  const h = historial();
+  h.unshift({ ...item, dia: new Date().toDateString() });
+  localStorage.setItem("unimax.historial", JSON.stringify(h.slice(0, 60)));
+}
+function pintarHistorial() {
+  const h = historial();
+  $("iniHistorial").innerHTML = h.length === 0
+    ? '<p class="nota" style="margin:0">Todavía no ha enviado nada hoy.</p>'
+    : h.map((x, i) => `<div class="item"><div><b>${esc(x.numero)} · ${esc(x.productor)}</b><span>${esc(x.detalle)}</span></div>` +
+        `<button class="boton chico" data-reimp="${i}">Imprimir</button></div>`).join("");
+}
+$("iniHistorial").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-reimp]");
+  if (!b) return;
+  const x = historial()[+b.dataset.reimp];
+  cargando(true);
+  try {
+    const r = await api("POST", "/api/reimprimir", { tipo: x.tipo, id: x.id });
+    mensaje(r.impreso ? "Se imprimió otra vez en " + r.impresora + "." : "No se pudo imprimir: " + (r.errorImpresion || "revise la impresora."));
+  } catch (e) { mensaje(e.message); } finally { cargando(false); }
+});
+
+$("bNuevoComp").addEventListener("click", () => abrirFormulario("comprobante"));
+$("bNuevoDep").addEventListener("click", () => abrirFormulario("deposito"));
+$("bAtras").addEventListener("click", () => {
+  if ((productor || lineas.length || $("cBruto").value) && !confirm("¿Salir sin guardar? Se perderá lo escrito.")) return;
+  irInicio();
+});
+
+// ------------------------------------------------ Formulario
+async function abrirFormulario(m) {
+  modo = m;
+  productor = null;
+  lineas = [];
+  calcActual = null;
+  pagadoEditado = false;
+  clave = null;
+  for (const id of ["prodQ", "cSacos", "cBruto", "cTara", "cPagado", "cVence", "cObs", "cObsDep"]) $(id).value = "";
+  $("prodResultados").classList.add("oculto");
+  $("prodNada").classList.add("oculto");
+  verProductor();
+  const comp = modo === "comprobante";
+  $("fTitulo").textContent = comp ? "Comprobante de compra" : "Depósito de café";
+  $("pesTitulo").textContent = comp ? "Pesada" : "Café que deja";
+  $("bAgregar").classList.toggle("oculto", !comp);
+  $("tarjPago").classList.toggle("oculto", !comp);
+  $("tarjObsDep").classList.toggle("oculto", comp);
+  $("campoPrecio").classList.toggle("oculto", !comp);
+  $("bGuardar").textContent = "Guardar e imprimir";
+  mostrar("vForm");
+  try { if (!estado) await cargarEstado(); else cargarEstado().then(pintarNumero).catch(() => {}); } catch (e) { mensaje(e.message); }
+  pintarTipos();
+  elegirTipo(modo === "comprobante" ? 3 : 3);
+  pintarLineas();
+  pintarNumero();
+  setTimeout(() => $("prodQ").focus(), 50);
+}
+
+function pintarNumero() {
+  if (!estado) return;
+  if (modo === "deposito") { $("fNumero").textContent = estado.siguienteDeposito + " · no se paga nada ahora"; return; }
+  const cat = lineas.length ? (lineas[0].datos.tipo === 1 ? 1 : 2) : (tipo === 1 ? 1 : 2);
+  $("fNumero").textContent = (cat === 1 ? estado.siguienteUva + " · UVA" : estado.siguientePergamino + " · PERGAMINO");
+}
+
+// ---- Productor
+let tBusca = 0, nBusca = 0;
+$("prodQ").addEventListener("input", () => {
+  clearTimeout(tBusca);
+  tBusca = setTimeout(buscarProductor, 220);
+});
+async function buscarProductor() {
+  const q = $("prodQ").value.trim();
+  const n = ++nBusca;
+  if (q.length < 2) { $("prodResultados").classList.add("oculto"); $("prodNada").classList.add("oculto"); return; }
+  try {
+    const r = await api("GET", "/api/clientes?q=" + encodeURIComponent(q));
+    if (n !== nBusca) return;
+    const res = $("prodResultados");
+    res.innerHTML = r.clientes.map((c, i) => `<button type="button" data-i="${i}"><b>${esc(c.nombre)}</b><small>${esc(c.dni)}${c.telefono ? " · " + esc(c.telefono) : ""}</small></button>`).join("");
+    res._clientes = r.clientes;
+    res.classList.toggle("oculto", r.clientes.length === 0);
+    $("prodNada").textContent = "No se encontró a nadie con «" + q + "». Puede registrarlo como productor nuevo.";
+    $("prodNada").classList.toggle("oculto", r.clientes.length > 0);
+  } catch (e) { mensaje(e.message); }
+}
+$("prodResultados").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-i]");
+  if (!b) return;
+  productor = $("prodResultados")._clientes[+b.dataset.i];
+  verProductor();
+  $("cBruto").focus();
+});
+function verProductor() {
+  $("prodElegido").classList.toggle("oculto", !productor);
+  $("prodBuscar").classList.toggle("oculto", !!productor);
+  $("prodNuevo").classList.add("oculto");
+  if (productor) { $("peNombre").textContent = productor.nombre; $("peDni").textContent = productor.dni; }
+}
+$("bProdCambiar").addEventListener("click", () => { productor = null; verProductor(); $("prodQ").focus(); });
+$("bProdNuevo").addEventListener("click", () => {
+  $("prodBuscar").classList.add("oculto");
+  $("prodNuevo").classList.remove("oculto");
+  const q = $("prodQ").value.trim();
+  $("npNombre").value = /\d/.test(q) ? "" : q;
+  $("npDni").value = /\d/.test(q) ? q : "";
+  $("npTel").value = "";
+  $("npError").textContent = "";
+  $("npNombre").focus();
+});
+$("bNpCancelar").addEventListener("click", verProductor);
+$("bNpGuardar").addEventListener("click", async () => {
+  $("npError").textContent = "";
+  cargando(true);
+  try {
+    const r = await api("POST", "/api/clientes", { nombre: $("npNombre").value, dni: $("npDni").value, telefono: $("npTel").value });
+    productor = r.cliente;
+    verProductor();
+    mensaje(r.existia ? "Ese DNI ya estaba registrado: se eligió a " + r.cliente.nombre + "." : "Productor registrado.");
+  } catch (e) { $("npError").textContent = e.message; } finally { cargando(false); }
+});
+
+// ---- Tipo de café
+function pintarTipos() {
+  const tipos = estado ? estado.tipos : [1, 2, 3].map((t) => ({ tipo: t, precio: 0, nombreUnidad: t === 1 ? "libra" : "quintal" }));
+  $("tipos").innerHTML = tipos.map((t) => `<button type="button" class="tipo" data-t="${t.tipo}">${esc(CORTO[t.tipo]).replace("Pergamino ", "Pergamino<br>")}` +
+    (modo === "comprobante" && t.precio > 0 ? `<small>L ${fmt.format(t.precio)}/${t.tipo === 1 ? "lb" : "qq"}</small>` : "") + "</button>").join("");
+}
+$("tipos").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-t]");
+  if (b && !b.disabled) elegirTipo(+b.dataset.t);
+});
+function datosTipo(t) { return estado ? estado.tipos.find((x) => x.tipo === t) : null; }
+function elegirTipo(t) {
+  tipo = t;
+  for (const b of $("tipos").querySelectorAll("button")) b.classList.toggle("activo", +b.dataset.t === t);
+  const d = datosTipo(t);
+  const perg = t !== 1;
+  $("campoDesc").classList.toggle("oculto", !perg || modo !== "comprobante");
+  $("cDesc").value = perg && d ? d.descuento : "";
+  $("lblPrecio").textContent = "Precio por " + (perg ? "quintal" : "libra") + " (L)";
+  $("cPrecio").value = d && d.precio > 0 ? d.precio : "";
+  bloquearTipos();
+  pintarNumero();
+  calcular();
+}
+function bloquearTipos() {
+  // Uva y pergamino van en comprobantes separados (húmedo y seco sí pueden ir juntos).
+  const cat = lineas.length ? (lineas[0].datos.tipo === 1 ? 1 : 2) : 0;
+  for (const b of $("tipos").querySelectorAll("button")) {
+    const t = +b.dataset.t;
+    b.disabled = cat !== 0 && (t === 1 ? 1 : 2) !== cat;
+  }
+  $("tiposNota").textContent = cat === 0 ? "" : (cat === 1 ? "Este comprobante es de UVA: el pergamino va en otro comprobante." : "Este comprobante es de PERGAMINO: la uva va en otro comprobante.");
+  $("tiposNota").classList.toggle("oculto", cat === 0);
+}
+
+// ---- Cálculo de la pesada (lo hace la computadora, con las mismas reglas)
+let tCalc = 0, nCalc = 0;
+let taraEditada = false;
+for (const id of ["cSacos", "cBruto", "cTara", "cDesc", "cPrecio"]) $(id).addEventListener("input", () => {
+  if (id === "cTara") taraEditada = $("cTara").value.trim() !== "";
+  if (id === "cSacos" && !taraEditada) $("cTara").value = "";
+  clearTimeout(tCalc);
+  tCalc = setTimeout(calcular, 250);
+});
+function datosPesada() {
+  const d = { tipo, sacos: $("cSacos").value.trim(), bruto: $("cBruto").value.trim(), tara: $("cTara").value.trim() };
+  if (modo === "comprobante") { d.descuento = $("cDesc").value.trim(); d.precio = $("cPrecio").value.trim(); }
+  else { d.descuento = 0; d.precio = 1; }
+  return d;
+}
+async function calcular() {
+  const d = datosPesada();
+  const n = ++nCalc;
+  calcActual = null;
+  if (!d.bruto) {
+    $("calculo").innerHTML = '<span class="nota">Escriba el peso bruto.</span>';
+    actualizarPago();
+    return;
+  }
+  try {
+    const r = await api("POST", "/api/calcular", d);
+    if (n !== nCalc) return;
+    calcActual = { datos: d, calc: r };
+    if (!taraEditada && d.sacos) $("cTara").placeholder = fmt.format(r.tara);
+    const perg = d.tipo !== 1;
+    let h = `<div class="linea"><span>Neto (bruto − tara)</span><b>${esc(r.netoTexto)}</b></div>`;
+    if (modo === "comprobante") {
+      if (r.descuento > 0) h += `<div class="linea"><span>A pagar (− ${fmt.format(r.descuento)} %)</span><b>${esc(r.pagarTexto)}</b></div>`;
+      else if (perg) h += `<div class="linea"><span>A pagar</span><b>${esc(r.pagarTexto)}</b></div>`;
+      h += `<div class="grande"><span>${esc(r.precioTexto)}</span><b>${esc(r.subtotalTexto)}</b></div>`;
+    } else if (perg) {
+      h += `<div class="linea"><span>En quintales</span><b>${fmt.format(r.neto / 100)} qq</b></div>`;
+    }
+    $("calculo").innerHTML = h;
+  } catch (e) {
+    if (n !== nCalc) return;
+    $("calculo").innerHTML = `<span class="error">${esc(e.message)}</span>`;
+  }
+  actualizarPago();
+}
+
+// ---- Pesadas del comprobante
+function agregarPesada(avisar) {
+  if (!$("cBruto").value.trim()) { if (avisar) mensaje("Escriba el peso bruto."); return !avisar; }
+  if (!calcActual) { if (avisar) mensaje("Revise los datos de la pesada."); return false; }
+  if (lineas.length >= 10) { mensaje("Un comprobante admite como máximo 10 pesadas."); return false; }
+  lineas.push(calcActual);
+  calcActual = null;
+  $("cSacos").value = ""; $("cBruto").value = ""; $("cTara").value = ""; $("cTara").placeholder = "0.00";
+  taraEditada = false;
+  $("calculo").innerHTML = '<span class="nota">Escriba el peso bruto.</span>';
+  pintarLineas();
+  return true;
+}
+$("bAgregar").addEventListener("click", () => { if (agregarPesada(true)) $("cBruto").focus(); });
+function pintarLineas() {
+  $("tarjLineas").classList.toggle("oculto", modo !== "comprobante" || lineas.length === 0);
+  $("lineas").innerHTML = lineas.map((l, i) => `<div class="pesada"><div><b>${esc(CORTO[l.datos.tipo])}</b>` +
+    `<span>${esc(l.calc.netoTexto)} neto${l.datos.tipo !== 1 ? " · " + esc(l.calc.pagarTexto) : ""}${l.datos.sacos ? " · " + esc(l.datos.sacos) + " sacos" : ""}</span></div>` +
+    `<span class="monto">${esc(l.calc.subtotalTexto)}</span><button class="quitar" type="button" data-q="${i}" aria-label="Quitar">×</button></div>`).join("");
+  bloquearTipos();
+  pintarNumero();
+  actualizarPago();
+}
+$("lineas").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-q]");
+  if (!b) return;
+  lineas.splice(+b.dataset.q, 1);
+  pintarLineas();
+});
+function totalCentavos() {
+  let t = lineas.reduce((s, l) => s + l.calc.subtotal, 0);
+  if (calcActual && modo === "comprobante") t += calcActual.calc.subtotal;
+  return t;
+}
+$("cPagado").addEventListener("input", () => { pagadoEditado = $("cPagado").value.trim() !== ""; actualizarPago(); });
+function leerMonto(texto) {
+  const t = texto.replace(/[,\s]/g, "");
+  if (t === "") return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN;
+}
+function actualizarPago() {
+  if (modo !== "comprobante") return;
+  const total = totalCentavos();
+  $("total").textContent = lps(lineas.reduce((s, l) => s + l.calc.subtotal, 0));
+  if (!pagadoEditado) $("cPagado").value = total > 0 ? (total / 100).toFixed(2) : "";
+  const pagado = leerMonto($("cPagado").value);
+  let saldo = 0, txt = "";
+  if (Number.isNaN(pagado)) txt = "El monto pagado no es válido.";
+  else {
+    saldo = total - (pagado ?? 0);
+    if (total === 0) txt = "";
+    else if (saldo > 0) txt = "Queda debiendo el beneficio: " + lps(saldo);
+    else if (saldo < 0) txt = "Lo pagado es más que el total (" + lps(total) + ").";
+    else txt = "Se paga todo: " + lps(total);
+  }
+  $("saldoTexto").textContent = txt;
+  $("saldoTexto").style.color = saldo !== 0 || Number.isNaN(pagado) ? "var(--rojo)" : "var(--verde)";
+  $("campoVence").classList.toggle("oculto", !(saldo > 0));
+}
+
+// ------------------------------------------------ Guardar
+function hoja(html) {
+  $("hojaContenido").innerHTML = html;
+  $("hoja").classList.remove("oculto");
+}
+function cerrarHoja() { $("hoja").classList.add("oculto"); }
+$("hoja").addEventListener("click", (ev) => { if (ev.target === $("hoja")) cerrarHoja(); });
+
+$("bGuardar").addEventListener("click", () => {
+  if (!productor) { mensaje("Busque y elija el productor."); $("prodQ").focus(); return; }
+  if (modo === "deposito") return confirmarDeposito();
+  if (!agregarPesada(false)) return;
+  if (lineas.length === 0) { mensaje("Escriba al menos una pesada (peso bruto)."); $("cBruto").focus(); return; }
+  const total = totalCentavos();
+  const pagado = leerMonto($("cPagado").value) ?? total;
+  if (Number.isNaN(pagado) || pagado > total) { mensaje("Revise el monto pagado."); $("cPagado").focus(); return; }
+  const saldo = total - pagado;
+  let h = `<h3>¿Guardar el comprobante?</h3><dl class="datos"><dt>Productor</dt><dd>${esc(productor.nombre)}</dd>` +
+    lineas.map((l) => `<dt>${esc(CORTO[l.datos.tipo])}</dt><dd>${esc(l.datos.tipo === 1 ? l.calc.netoTexto : l.calc.pagarTexto)}</dd>`).join("") +
+    `<dt>Total</dt><dd>${lps(total)}</dd><dt>Pagado ahora</dt><dd>${lps(pagado)}</dd>` +
+    (saldo > 0 ? `<dt>Queda debiendo</dt><dd style="color:var(--rojo)">${lps(saldo)}</dd>` : "") + "</dl>";
+  if (estado && pagado > 0 && pagado > estado.caja)
+    h += `<p class="aviso">En la caja de compra de café solo hay ${esc(estado.cajaTexto)}. Si el dinero viene de otro lado, pida que lo registren en la computadora para que la caja no quede en negativo.</p>`;
+  h += `<p class="nota">La computadora lo guarda y lo imprime enseguida.</p><div class="botones"><button class="boton principal" id="bSi">Guardar e imprimir</button><button class="boton" id="bNo">Revisar</button></div>`;
+  hoja(h);
+  $("bNo").onclick = cerrarHoja;
+  $("bSi").onclick = () => enviar("/api/comprobante", {
+    clienteId: productor.id,
+    lineas: lineas.map((l) => l.datos),
+    pagado: pagado / 100,
+    vence: saldo > 0 ? $("cVence").value : "",
+    observaciones: $("cObs").value,
+  });
+});
+
+function confirmarDeposito() {
+  if (!$("cBruto").value.trim()) { mensaje("Escriba el peso bruto."); $("cBruto").focus(); return; }
+  if (!calcActual) { mensaje("Revise los datos del peso."); return; }
+  const r = calcActual.calc;
+  hoja(`<h3>¿Registrar el depósito?</h3><dl class="datos"><dt>Productor</dt><dd>${esc(productor.nombre)}</dd>` +
+    `<dt>${esc(CORTO[tipo])}</dt><dd>${esc(r.netoTexto)} neto</dd>` + (tipo !== 1 ? `<dt></dt><dd>${fmt.format(r.neto / 100)} qq</dd>` : "") +
+    `</dl><p class="nota">No se le paga nada ahora: el café queda guardado a su nombre hasta que decida venderlo. La computadora imprime la constancia.</p>` +
+    `<div class="botones"><button class="boton principal" id="bSi">Registrar e imprimir</button><button class="boton" id="bNo">Revisar</button></div>`);
+  $("bNo").onclick = cerrarHoja;
+  $("bSi").onclick = () => enviar("/api/deposito", { ...calcActual.datos, clienteId: productor.id, observaciones: $("cObsDep").value });
+}
+
+async function enviar(ruta, datos) {
+  if (!clave) clave = Date.now().toString(36) + Math.random().toString(36).slice(2);
+  datos.clave = clave;
+  cerrarHoja();
+  cargando(true);
+  let r;
+  try {
+    r = await api("POST", ruta, datos);
+  } catch (e) {
+    cargando(false);
+    hoja(`<h3>No se guardó</h3><p class="error">${esc(e.message)}</p><div class="botones"><button class="boton principal" id="bReintentar">Intentar otra vez</button><button class="boton" id="bNo">Revisar</button></div>`);
+    $("bNo").onclick = cerrarHoja;
+    $("bReintentar").onclick = () => enviar(ruta, datos);
+    return;
+  }
+  cargando(false);
+  const dep = ruta === "/api/deposito";
+  guardarHistorial({
+    tipo: dep ? "deposito" : "comprobante", id: r.id, numero: r.numero, productor: r.productor,
+    detalle: dep ? r.tipo + " " + r.peso : "Total " + r.total + (r.haySaldo ? " · debe " + r.saldo : ""),
+  });
+  clave = null;
+  const imp = r.impreso
+    ? `<p>Impreso en «${esc(r.impresora)}».</p>`
+    : `<p class="error">Se guardó, pero no se pudo imprimir${r.errorImpresion ? ": " + esc(r.errorImpresion) : ""}. Puede imprimirlo otra vez desde el inicio.</p>`;
+  hoja(`<div class="listo"><div class="circulo${r.impreso ? "" : " alerta"}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>` +
+    `<h2>${esc(r.numero)}</h2><p>${esc(r.productor)} · ${esc(dep ? r.tipo + " " + r.peso : r.total)}</p>${imp}` +
+    (r.avisoCaja ? `<p class="aviso" style="text-align:left;margin-top:12px">${esc(r.avisoCaja)}</p>` : "") + `</div>` +
+    `<div class="botones"><button class="boton principal" id="bOtro">${dep ? "Otro depósito" : "Otro comprobante"}</button><button class="boton" id="bIni">Ir al inicio</button></div>`);
+  $("bOtro").onclick = () => { cerrarHoja(); abrirFormulario(dep ? "deposito" : "comprobante"); };
+  $("bIni").onclick = () => { cerrarHoja(); irInicio(); };
+}
+
+// ------------------------------------------------ Arranque
+if (sesion) irInicio(); else salir(false);
+</script>
+</body>
+</html>

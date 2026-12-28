@@ -30,6 +30,8 @@ protected:
     }
     // Se llama al presionar Aceptar/Enter. Devuelve true para cerrar el diálogo.
     virtual bool alAceptar() { return true; }
+    // Temporizador del diálogo (SetTimer en h_).
+    virtual void alTemporizador(UINT_PTR id) { (void)id; }
     // Colores de fondo (WM_CTLCOLOR...). Devuelve un HBRUSH o 0 para usar los de Windows.
     virtual INT_PTR alColor(UINT msg, HDC dc, HWND control) {
         (void)msg;

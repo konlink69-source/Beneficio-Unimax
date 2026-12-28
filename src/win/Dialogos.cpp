@@ -77,6 +77,9 @@ INT_PTR CALLBACK DialogoModal::proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             return FALSE;
         case WM_DRAWITEM:
             return tema::dibujarBoton(reinterpret_cast<const DRAWITEMSTRUCT*>(lp)) ? TRUE : FALSE;
+        case WM_TIMER:
+            if (self) self->alTemporizador(wp);
+            return TRUE;
         case WM_DESTROY:
             tema::olvidar(h);
             return FALSE;

@@ -48,6 +48,7 @@
 #define IDD_ANTICIPO 245
 #define IDD_TRASPASO 246
 #define IDD_PAG_RESUMEN 247
+#define IDD_MOVIL 248
 
 // ---------------------------------------------------------------- Menú
 #define IDM_RESPALDAR 40001
@@ -63,6 +64,7 @@
 #define IDM_NUBE_RESPALDOS 40013
 #define IDM_NUBE_CONFIGURAR 40014
 #define IDM_ACTUALIZAR 40015
+#define IDM_MOVIL 40030
 #define IDM_PRACTICA 40016
 
 // ---------------------------------------------------------------- Plantillas de Excel incluidas en el .exe
@@ -82,6 +84,7 @@
 #define IDB_LOGO_DOC 311
 #define IDB_MARCA1 312
 #define IDB_MARCA2 313
+#define IDR_MOVIL_HTML 310
 #define IDR_MARCA_PNG1 320
 #define IDR_MARCA_PNG2 321
 
@@ -567,6 +570,15 @@
 #define IDC_RD_TOTAL 4818
 #define IDC_RD_COMPR 4819
 #define IDC_RD_NOTA 4820
+
+// Ventana Teléfonos
+#define IDC_MV_ACTIVO 4901
+#define IDC_MV_PUERTO 4902
+#define IDC_MV_DIRECCION 4903
+#define IDC_MV_ESTADO 4904
+#define IDC_MV_PASOS 4905
+#define IDC_MV_FIREWALL 4906
+#define IDC_MV_ABRIR 4907
 
 // Control de pestañas de la ventana principal.
 #define IDC_PESTANAS 3000

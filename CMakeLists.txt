@@ -24,10 +24,12 @@ add_library(bu_nucleo STATIC
     src/core/Json.cpp
     src/core/Sincronizacion.cpp
     src/core/Panel.cpp
+    src/core/ServidorWeb.cpp
     src/db/Odbc.cpp
     src/db/Esquema.cpp
     src/db/Repositorio.cpp
     src/db/RepositorioTrabajadores.cpp
+    src/db/ApiMovil.cpp
 )
 target_include_directories(bu_nucleo PUBLIC src)
 
@@ -43,14 +45,15 @@ else()
 endif()
 
 if(WIN32)
-    target_link_libraries(bu_nucleo PUBLIC odbc32 odbccp32)
+    target_link_libraries(bu_nucleo PUBLIC odbc32 odbccp32 ws2_32)
     if(MSVC)
         # odbccp32.lib usa funciones de stdio antiguas que desde VS 2015 están en esta biblioteca.
         target_link_libraries(bu_nucleo PUBLIC legacy_stdio_definitions)
     endif()
 else()
     find_package(ODBC REQUIRED)
-    target_link_libraries(bu_nucleo PUBLIC ODBC::ODBC)
+    find_package(Threads REQUIRED)
+    target_link_libraries(bu_nucleo PUBLIC ODBC::ODBC Threads::Threads)
 endif()
 
 # ---------------------------------------------------------------- Programa de Windows
@@ -63,6 +66,7 @@ if(WIN32)
         src/win/Excel.cpp
         src/win/Avisos.cpp
         src/win/Notificacion.cpp
+        src/win/Movil.cpp
         src/win/Instalacion.cpp
         src/win/Impresion.cpp
         src/win/Http.cpp

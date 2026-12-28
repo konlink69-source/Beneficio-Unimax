@@ -20,6 +20,7 @@
 #include "win/Actualizacion.h"
 #include "win/Avisos.h"
 #include "win/Notificacion.h"
+#include "win/Movil.h"
 #include "win/Dialogos.h"
 #include "win/Impresion.h"
 #include "win/Instalacion.h"
@@ -879,6 +880,9 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     Nube::instancia().dialogoNube(h);
                     actualizarTitulo(h);
                     return 0;
+                case IDM_MOVIL:
+                    dialogoMovil(h);
+                    return 0;
                 case IDM_ACTUALIZAR:
                     if (VERSION_PROGRAMA <= 0)
                         mostrarInfo(h, "Esta copia del programa se compiló en la computadora (sin número de versión), así "
@@ -904,6 +908,7 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (pedir) dialogoApertura(h);
             }
             if (g.actual >= 0) mostrarPagina(g.actual);  // refresca por si cambió algo
+            iniciarMovil(h);  // teléfonos por el Wi-Fi (si está activado en esta computadora)
             if (VERSION_PROGRAMA > 0) buscarActualizacion(h, false);
             return 0;
         case WM_APP_NUBE:
@@ -937,6 +942,14 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         }
+        case WM_APP_MOVIL: {
+            const LRESULT r = atenderPedidoMovil(h, lp);
+            // Llegó un comprobante o depósito: se actualiza la pestaña que se está viendo (si es de consulta).
+            if (r == 2 && (g.actual == PAG_INICIO || g.actual == PAG_FACTURAS || g.actual == PAG_DEPOSITOS ||
+                           g.actual == PAG_CAJA || g.actual == PAG_RESUMEN || g.actual == PAG_DEUDAS))
+                mostrarPagina(g.actual);
+            return r;
+        }
         case WM_APP_ACTUALIZAR_AHORA:
             if (g.versionNueva && ofrecerActualizacion(h, *g.versionNueva, hayTrabajoSinGuardar())) {
                 g.datosGuardados = true;
@@ -960,6 +973,7 @@ LRESULT CALLBACK procVentana(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_DESTROY:
             KillTimer(h, TEMPORIZADOR_NUBE);
             KillTimer(h, TEMPORIZADOR_VERSION);
+            detenerMovil();
             cerrarNotificacion();
             PostQuitMessage(0);
             return 0;

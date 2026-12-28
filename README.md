@@ -269,6 +269,37 @@ si un nombre no coincide exactamente, busque el más parecido.
 El permiso queda guardado en cada computadora, cifrado con la cuenta de Windows. Para quitarlo:
 recuadro **Google Drive** (abajo a la izquierda) → **Desconectar** (pide contraseña de administrador).
 
+### 6.2 Teléfonos: llenar comprobantes y depósitos desde el celular
+
+Con el Wi-Fi del beneficio, los teléfonos Android (o cualquier teléfono con Chrome) pueden llenar
+**comprobantes de compra** y **depósitos**. La computadora los guarda con las mismas reglas que en sus
+pantallas y los **imprime enseguida** en la impresora de comprobantes, sin que nadie toque nada. En la
+pantalla de la computadora sale un aviso abajo a la derecha con lo que llegó.
+
+**Activarlo (una sola vez, en la computadora que tiene la impresora):**
+1. En el menú del usuario (arriba a la derecha) → **Archivo → Teléfonos (llenar comprobantes desde el celular)...**
+2. Marque **Permitir que los teléfonos llenen comprobantes y depósitos** (pide la contraseña de un administrador).
+3. Aparece la dirección, por ejemplo **http://192.168.1.10:8090**. Si Windows pregunta si el programa puede usar la
+   red, presione **Permitir**. Si el teléfono no abre la página, presione **Permitir en el firewall de Windows**.
+
+**En cada teléfono:**
+1. Conéctelo al mismo Wi-Fi del beneficio.
+2. Abra **Chrome** y escriba la dirección que muestra la computadora.
+3. Ingrese con su **usuario y contraseña del programa** (lo que guarde queda a su nombre en la bitácora).
+4. Menú de Chrome (⋮) → **Agregar a la pantalla principal**: queda el ícono de **Unimax** como una aplicación.
+
+**Qué se puede hacer en el teléfono:**
+- **Comprobante de compra:** buscar al productor (o registrarlo con su DNI), elegir uva / pergamino húmedo /
+  pergamino seco, escribir sacos y peso bruto en libras; la tara, el descuento y el precio del día se ponen solos
+  (se pueden cambiar). La computadora calcula el neto, lo que se paga (en quintales para el pergamino) y el
+  total. Se pueden agregar varias pesadas, poner cuánto se paga ahora y la fecha del saldo.
+- **Depósito:** productor, tipo de café, sacos y peso; la computadora imprime la constancia.
+- **Imprimir otra vez** lo enviado ese día desde el teléfono (si la impresora falló).
+
+La fecha es siempre la de hoy. Si el teléfono pierde la señal al guardar, puede reintentar sin miedo: el
+programa no guarda dos veces lo mismo. Si la computadora está en **SOLO CONSULTA**, el teléfono solo puede mirar.
+La computadora y el programa tienen que estar abiertos; solo entran equipos de la red local del beneficio.
+
 ---
 
 ## 7. Rutina diaria recomendada
@@ -403,6 +434,7 @@ src/db/     ODBC (Access en Windows, SQLite en las pruebas), creación de tablas
             (todas las operaciones del negocio, con transacciones).
 src/win/    Interfaz Win32: ventana con pestañas, diálogos (app.rc), Excel por COM, avisos,
             Google Drive (WinHTTP + OAuth con PKCE), sincronización (Nube) y actualizaciones.
+            Movil.cpp: servidor para los teléfonos (página en src/win/movil/index.html, API en db/ApiMovil).
 tests/      Pruebas automáticas (515 comprobaciones).
 plantillas/ Plantillas de Excel.
 tools/      Generadores del logo y de las plantillas, verificación de plantillas.
@@ -416,6 +448,7 @@ El programa crea las tablas solo. Los montos se guardan como `CURRENCY` y los pe
 **Pruebas:**
 - En Windows, `pruebas.exe` crea una base de datos de Access temporal y prueba todas las operaciones. Sirve también para comprobar que el controlador de Access funciona.
 - En Linux, las mismas pruebas usan SQLite: `sudo apt install unixodbc-dev libsqliteodbc`, luego `cmake -S . -B build && cmake --build build && ./build/pruebas`.
+- `./build/pruebas --servidor-movil 8090 src/win/movil/index.html` abre la página del teléfono con datos de ejemplo (usuario `admin`, contraseña inicial) para probarla en el navegador.
 - `./build/pruebas --nombres | python tools/verificar_plantillas.py` revisa que las plantillas tengan todas las celdas con nombre.
 
 **Sincronización:** las reglas (qué hacer al abrir, bloqueo entre computadoras, respaldos que se conservan,
